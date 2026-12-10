@@ -24,7 +24,7 @@ module tt_um_qr_spi(
   input  wire       rst_n     // reset_n - low to reset
 );
 
-  localparam VOICES   = 2;
+  localparam VOICES   = 1;
   localparam TEXT_LEN = 40;
 
   // Screen layout: 12 px modules, symbol 29 + quiet zone 2 x 4 = 37 modules

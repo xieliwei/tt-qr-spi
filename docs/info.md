@@ -20,8 +20,7 @@ After reset the display shows `tinytapeout.com`. Hold `rst_n` low for at least
 return to a defined idle; the pixel pipeline fills from the reset counters
 within a few clocks.
 
-Two square-wave voices are mixed and output on `uio[7]` as a 1-bit sigma-delta
-stream. Voice frequency is `f = 7 * f_clk / (1600 * (P + 1))` Hz for an 11-bit
+One square-wave voice goes to `uio[7]`. A two-voice mix still left detailed placement 21 cells short, so there is no mixer. Frequency is `f = 7 * f_clk / (1600 * (P + 1))` Hz for an 11-bit
 period register P (`≈ 220281 / (2 * (P + 1))` at 25.175 MHz); P = 0 turns the
 voice off.
 
@@ -33,7 +32,7 @@ The first byte after CS_n falls is the command.
 | Command | Data |
 |---------|------|
 | `0x00` | Colour registers, auto-increment: dark, light, background. Bits [5:0] = RRGGBB. |
-| `0x08` | Voice periods, auto-increment: `0x08+2v` = P[10:8], `0x09+2v` = P[7:0], v = 0 or 1. |
+| `0x08` | Voice period: `0x08` = P[10:8], `0x09` = P[7:0]. |
 | `0x80` | Text, up to 40 bytes. Extra bytes are ignored. |
 
 Defaults: dark `000000`, light `111111`, background `000110`, voices off.
@@ -42,7 +41,7 @@ Examples:
 
 - `80 48 45 4C 4C 4F`: text "HELLO"
 - `00 30 0F 00`: red on cyan, black background
-- `08 00 F9 00 A6`: A4 and E5 (P = 249, 166)
+- `08 00 F9`: A4 (P = 249)
 
 ## How to test
 

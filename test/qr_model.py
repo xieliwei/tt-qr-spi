@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""QR version 1-L byte mode reference model, mask 0."""
+"""QR version 3-L byte mode reference model, mask 0."""
 
-SIZE = 21
-N_DATA = 19   # data codewords for 1-L
-N_EC = 7      # EC codewords for 1-L
-MAX_LEN = 17  # byte-mode capacity of 1-L
+VERSION = 3
+SIZE = 4 * VERSION + 17          # 29
+N_DATA = 55                      # data codewords, 3-L
+N_EC = 15                        # EC codewords, 3-L (one block)
+MAX_LEN = 53                     # byte-mode capacity, 3-L
+N_BITS = 8 * (N_DATA + N_EC)     # 560
+ALIGN = 22                       # alignment pattern centre (row and column)
 
 # GF(256), poly 0x11D
 
@@ -52,13 +55,13 @@ def data_codewords(text: bytes):
     for ch in text:
         cws.append((nib << 4) | (ch >> 4))
         nib = ch & 0xF
-    cws.append(nib << 4)  # 4-bit terminator
+    cws.append(nib << 4)
     pad = [0xEC, 0x11]
     i = 0
     while len(cws) < N_DATA:
         cws.append(pad[i & 1])
         i += 1
-    return cws
+    return cws[:N_DATA]
 
 
 def all_codewords(text: bytes):
@@ -78,74 +81,105 @@ def format_bits(mask=0):
 
 FORMAT = format_bits(0)
 
-# Placement
-
-def data_index(r, c):
-    """Codeword stream bit index of data module (r, c), None if function module."""
-    if c >= 7:
-        j = (20 - c) >> 1
-        left = (c & 1) == 1
-    elif c == 6:
-        return None
-    else:
-        j = 7 + ((5 - c) >> 1)
-        left = (c & 1) == 0
-    up = (j & 1) == 0
-    if j <= 3:
-        if r < 9:
-            return None
-        s = (20 - r) if up else (r - 9)
-        base = 24 * j
-    elif j <= 5:
-        if r == 6:
-            return None
-        if up:
-            s = 20 - r - (1 if r < 6 else 0)
-        else:
-            s = r - (1 if r > 6 else 0)
-        base = 96 if j == 4 else 136
-    else:
-        if r < 9 or r > 12:
-            return None
-        s = (12 - r) if up else (r - 9)
-        base = 176 + 8 * (j - 6)
-    return base + 2 * s + (1 if left else 0)
-
+# Function patterns
 
 def function_module(r, c):
+    """0/1 for a function module, None for a data module."""
+    n = SIZE
+
     def finder(lr, lc):
         if lr == 7 or lc == 7:
-            return 0  # separator
+            return 0
         ring = lr in (0, 6) or lc in (0, 6)
         core = 2 <= lr <= 4 and 2 <= lc <= 4
         return 1 if (ring or core) else 0
 
     if r < 8 and c < 8:
         return finder(r, c)
-    if r < 8 and c >= 13:
-        return finder(r, 20 - c)
-    if r >= 13 and c < 8:
-        return finder(20 - r, c)
-    if r == 13 and c == 8:
-        return 1  # dark module
-    # format info
+    if r < 8 and c >= n - 8:
+        return finder(r, n - 1 - c)
+    if r >= n - 8 and c < 8:
+        return finder(n - 1 - r, c)
+    if r == 4 * VERSION + 9 and c == 8:
+        return 1
     fb = lambda i: (FORMAT >> i) & 1
     if c == 8 and r <= 8 and r != 6:
-        return fb(r if r < 6 else r - 1)  # rows 0-5 -> bits 0-5, 7->6, 8->7
+        return fb(r if r < 6 else r - 1)
     if r == 8 and c <= 7 and c != 6:
-        return fb(8 if c == 7 else 14 - c)  # col 7 -> 8, cols 5..0 -> 9..14
-    if r == 8 and c >= 13:
-        return fb(20 - c)  # cols 20..13 -> bits 0..7
-    if c == 8 and r >= 14:
-        return fb(r - 6)  # rows 14..20 -> bits 8..14
+        return fb(8 if c == 7 else 14 - c)
+    if r == 8 and c >= n - 8:
+        return fb(n - 1 - c)
+    if c == 8 and r >= n - 7:
+        return fb(r - (n - 15))
+    if abs(r - ALIGN) <= 2 and abs(c - ALIGN) <= 2:
+        d = max(abs(r - ALIGN), abs(c - ALIGN))
+        return 1 if d != 1 else 0
     if r == 6 or c == 6:
-        return 1 if ((r if c == 6 else c) % 2 == 0) else 0  # timing
+        return 1 if ((c if r == 6 else r) % 2 == 0) else 0
     return None
+
+
+def zigzag_order():
+    """Data module positions in placement order (reference walk)."""
+    order = []
+    right = SIZE - 1
+    while right >= 1:
+        if right == 6:
+            right = 5
+        for vert in range(SIZE):
+            for j in range(2):
+                c = right - j
+                up = ((right + 1) & 2) == 0
+                r = SIZE - 1 - vert if up else vert
+                if function_module(r, c) is None:
+                    order.append((r, c))
+        right -= 2
+    return order
+
+
+# Placement as implemented in hardware (qr_render.v)
+
+BASE = [0, 40, 80, 110, 140, 191, 247, 303, 359, 415, 471, 495, 519, 543]
+
+
+def data_index(r, c):
+    if function_module(r, c) is not None:
+        return None
+    if c >= 7:
+        j = (28 - c) >> 1
+        left = c & 1
+    else:
+        j = 11 + ((5 - c) >> 1)
+        left = 1 - (c & 1)
+    up = (j & 1) == 0
+    if j <= 1:
+        s = 2 * ((28 - r) if up else (r - 9)) + left
+    elif j <= 3:
+        if up:
+            t = 28 - r if r >= 25 else 23 - r
+        else:
+            t = r - 9 if r <= 19 else r - 14
+        s = 2 * t + left
+    elif j == 4:
+        if r >= 25:
+            s = 2 * (28 - r) + left
+        elif r >= 20:
+            s = 8 + (24 - r)
+        elif r >= 7:
+            s = 13 + 2 * (19 - r) + left
+        else:
+            s = 39 + 2 * (5 - r) + left
+    elif j <= 9:
+        t = (28 - r - (1 if r < 6 else 0)) if up else (r - (1 if r > 6 else 0))
+        s = 2 * t + left
+    else:
+        s = 2 * ((20 - r) if up else (r - 9)) + left
+    return BASE[j] + s
 
 
 def matrix(text: bytes):
     cws = all_codewords(text)
-    bits = [(cws[k >> 3] >> (7 - (k & 7))) & 1 for k in range(208)]
+    bits = [(cws[k >> 3] >> (7 - (k & 7))) & 1 for k in range(N_BITS)]
     m = [[0] * SIZE for _ in range(SIZE)]
     for r in range(SIZE):
         for c in range(SIZE):
@@ -153,7 +187,9 @@ def matrix(text: bytes):
             if f is not None:
                 m[r][c] = f
             else:
-                m[r][c] = bits[data_index(r, c)] ^ (1 if (r + c) % 2 == 0 else 0)
+                k = data_index(r, c)
+                b = bits[k] if k < N_BITS else 0
+                m[r][c] = b ^ (1 if (r + c) % 2 == 0 else 0)
     return m
 
 
@@ -172,12 +208,14 @@ def to_image(m, scale=8, quiet=4):
 if __name__ == "__main__":
     import zxingcpp
 
-    idx = sorted(data_index(r, c) for r in range(SIZE) for c in range(SIZE)
-                 if function_module(r, c) is None)
-    assert idx == list(range(208)), "placement map is not a bijection"
+    order = zigzag_order()
+    assert len(order) == 567, len(order)
+    for k, (r, c) in enumerate(order):
+        assert data_index(r, c) == k, ((r, c), data_index(r, c), k)
 
-    for t in [b"A", b"HELLO", b"tinytapeout.com", b"0123456789ABCDEFG"]:
+    for t in [b"A", b"HELLO", b"https://tinytapeout.com/runs/qr",
+              b"The quick brown fox jumps over the lazy dog 123456789"]:
         res = zxingcpp.read_barcodes(to_image(matrix(t)))
         assert [r.text for r in res] == [t.decode()], (t, res)
-        print(f"ok {t!r}")
-    print("GEN =", [hex(g) for g in GEN], "FORMAT =", hex(FORMAT))
+        print(f"ok {len(t):2d} {t!r}")
+    print("GEN =", " ".join(f"{g:02x}" for g in GEN), "FORMAT =", hex(FORMAT))

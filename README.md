@@ -2,8 +2,9 @@
 
 # SPI QR Code Generator
 
-Tiny Tapeout project (GF180MCU, 1x1 tile). Text sent over SPI is encoded on chip as a
-version 1 QR code and displayed over VGA (TinyVGA Pmod), with programmable colours.
+Tiny Tapeout project (GF180MCU, 1x2 tiles). Text sent over SPI (up to 40 characters) is
+encoded on chip as a version 3 QR code and displayed over VGA (TinyVGA Pmod), with
+programmable colours and a four-voice square-wave synth on `uio[7]`.
 
 - [Project documentation](docs/info.md)
 

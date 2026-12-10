@@ -2,13 +2,13 @@
  * Copyright (c) 2024 Uri Shaked
  * SPDX-License-Identifier: Apache-2.0
  *
- * SPI QR code generator. Optional square-wave audio (VOICES > 0).
+ * SPI QR code generator (version 3-L, up to 40 bytes) with square-wave audio.
  *
  * SPI mode 0: ui_in[0] CS_n, ui_in[1] SCK, ui_in[2] MOSI
  * First byte after CS_n falls is the command:
  *   0x00-0x02  colours, auto-increment: dark, light, background (RRGGBB)
- *   0x08-      voice periods when VOICES > 0: 0x08+2v P[10:8], 0x09+2v P[7:0]
- *   0x80       text, up to 17 bytes
+ *   0x08-0x0F  voice periods, auto-increment: 0x08+2v P[10:8], 0x09+2v P[7:0]
+ *   0x80       text, up to 40 bytes
  */
 
 `default_nettype none
@@ -24,8 +24,13 @@ module tt_um_qr_spi(
   input  wire       rst_n     // reset_n - low to reset
 );
 
-  localparam VOICES = 0;
-  localparam AUD_W  = (VOICES > 0) ? 2 * VOICES : 1;
+  localparam VOICES   = 4;
+  localparam TEXT_LEN = 40;
+
+  // Screen layout: 12 px modules, symbol 29 + quiet zone 2 x 4 = 37 modules
+  localparam [9:0] QX0 = 10'd98;   // quiet zone left edge
+  localparam [9:0] QY0 = 10'd18;   // quiet zone top edge
+  localparam [5:0] QN  = 6'd37;
 
   // VGA timing
   wire hsync, vsync, video_active;
@@ -55,7 +60,7 @@ module tt_um_qr_spi(
   reg                 text_mode;
   reg  [3:0]          addr;
   reg  [2:0]          col_we;
-  reg  [AUD_W-1:0]    aud_we;
+  reg  [2*VOICES-1:0] aud_we;
   reg                 rst_q;
   wire [15:0]         addr_1h = 16'd1 << addr;
 
@@ -65,7 +70,7 @@ module tt_um_qr_spi(
   always @(posedge clk) begin
     rst_q  <= rst_n;
     col_we <= 3'b000;
-    aud_we <= {AUD_W{1'b0}};
+    aud_we <= {(2*VOICES){1'b0}};
     if (!rst_n) begin
       text_mode <= 1'b0;
       addr      <= 4'd0;
@@ -74,7 +79,7 @@ module tt_um_qr_spi(
       addr      <= spi_byte[3:0];
     end else if (data_valid && !text_mode) begin
       col_we <= addr_1h[2:0];
-      aud_we <= addr_1h[8 +: AUD_W];
+      aud_we <= addr_1h[8 +: 2*VOICES];
       addr   <= addr + 4'd1;
     end
   end
@@ -85,35 +90,103 @@ module tt_um_qr_spi(
   latch #(6) l_light (.en(col_we[1] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b11_11_11), .q(col_light));
   latch #(6) l_bg    (.en(col_we[2] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b00_01_10), .q(col_bg));
 
-  // QR
-  wire [7:0] qr_k;
-  wire       qr_bit;
-  wire       vblank = pix_y >= 10'd480;
+  // Module counters
+  reg [5:0] qx, qy;
+  reg [3:0] sx, sy;
+  reg       hact, vact;
 
-  qr_encoder enc(
-    .clk(clk), .rst_n(rst_n),
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      hact <= 1'b0;
+      vact <= 1'b0;
+    end else begin
+      if (pix_x == QX0 - 10'd1) begin
+        hact <= 1'b1;
+        qx   <= 6'd0;
+        sx   <= 4'd0;
+      end else if (hact) begin
+        if (sx == 4'd11) begin
+          sx <= 4'd0;
+          if (qx == QN - 6'd1) hact <= 1'b0;
+          else                 qx   <= qx + 6'd1;
+        end else begin
+          sx <= sx + 4'd1;
+        end
+      end
+      if (pix_x == 10'd799) begin
+        if (pix_y == QY0 - 10'd1) begin
+          vact <= 1'b1;
+          qy   <= 6'd0;
+          sy   <= 4'd0;
+        end else if (vact) begin
+          if (sy == 4'd11) begin
+            sy <= 4'd0;
+            if (qy == QN - 6'd1) vact <= 1'b0;
+            else                 qy   <= qy + 6'd1;
+          end else begin
+            sy <= sy + 4'd1;
+          end
+        end
+      end
+    end
+  end
+
+  wire [5:0] mc = qx - 6'd4;
+  wire [5:0] mr = qy - 6'd4;
+  wire       in_sym = hact && vact && (mc < 6'd29) && (mr < 6'd29);
+
+  // QR
+  wire       r_func, r_fdark, r_mask;
+  wire [9:0] r_k;
+
+  qr_render render(
+    .r(mr[4:0]), .c(mc[4:0]),
+    .is_func(r_func), .func_dark(r_fdark), .k(r_k), .mask(r_mask)
+  );
+
+  // Pipeline stage 1
+  reg       p_act, p_sym, p_quiet, p_func, p_fdark, p_mask;
+  reg [9:0] p_k;
+  always @(posedge clk) begin
+    p_act   <= video_active;
+    p_sym   <= in_sym;
+    p_quiet <= hact && vact;
+    p_func  <= r_func;
+    p_fdark <= r_fdark;
+    p_mask  <= r_mask;
+    p_k     <= r_k;
+  end
+
+  wire qr_bit;
+  wire vblank = pix_y >= 10'd480;
+
+  qr_encoder #(.MAX_LEN(TEXT_LEN)) enc(
+    .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
     .wr_start(cmd_valid & spi_byte[7]),
     .wr_valid(data_valid & text_mode),
     .wr_byte(spi_byte),
     .commit(spi_end & text_mode),
     .vblank(vblank),
-    .rd_k(qr_k),
+    .rd_k(p_k),
     .rd_bit(qr_bit)
   );
 
-  wire in_qr, in_quiet, qr_dark;
-
-  qr_render render(
-    .pix_x(pix_x), .pix_y(pix_y), .k(qr_k), .data_bit(qr_bit),
-    .in_qr(in_qr), .in_quiet(in_quiet), .dark(qr_dark)
-  );
+  // Pipeline stage 2
+  wire dark = p_func ? p_fdark : (qr_bit ^ p_mask);
 
   reg [5:0] rgb;
   always @(posedge clk) begin
-    if (!video_active)          rgb <= 6'd0;
-    else if (in_qr && qr_dark)  rgb <= col_dark;
-    else if (in_quiet)          rgb <= col_light;
-    else                        rgb <= col_bg;
+    if (!p_act)              rgb <= 6'd0;
+    else if (p_sym && dark)  rgb <= col_dark;
+    else if (p_quiet)        rgb <= col_light;
+    else                     rgb <= col_bg;
+  end
+
+  // Syncs delayed to match the pixel pipeline
+  reg hsync_q, vsync_q;
+  always @(posedge clk) begin
+    hsync_q <= hsync;
+    vsync_q <= vsync;
   end
 
   wire [1:0] R = rgb[5:4];
@@ -121,26 +194,21 @@ module tt_um_qr_spi(
   wire [1:0] B = rgb[1:0];
 
   // TinyVGA PMOD
-  assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
+  assign uo_out = {hsync_q, B[0], G[0], R[0], vsync_q, B[1], G[1], R[1]};
 
   // Audio on uio[7]
-  generate
-    if (VOICES > 0) begin : g_audio
-      wire audio_out;
-      audio #(.VOICES(VOICES)) synth(
-        .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
-        .tick(pix_x[6:0] == 7'd0),
-        .wr_gate(aud_we), .wr_data(spi_byte),
-        .out(audio_out)
-      );
-      assign uio_out = {audio_out, 7'd0};
-      assign uio_oe  = 8'b1000_0000;
-    end else begin : g_no_audio
-      assign uio_out = 8'd0;
-      assign uio_oe  = 8'd0;
-    end
-  endgenerate
+  wire audio_out;
 
-  wire _unused_ok = &{ena, ui_in[7:3], uio_in, addr_1h, aud_we};
+  audio #(.VOICES(VOICES)) synth(
+    .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
+    .tick(pix_x[6:0] == 7'd0),
+    .wr_gate(aud_we), .wr_data(spi_byte),
+    .out(audio_out)
+  );
+
+  assign uio_out = {audio_out, 7'd0};
+  assign uio_oe  = 8'b1000_0000;
+
+  wire _unused_ok = &{ena, ui_in[7:3], uio_in, addr_1h, mc[5], mr[5]};
 
 endmodule

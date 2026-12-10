@@ -23,11 +23,11 @@ H_TOTAL = H_SYNC_END + H_BACK
 V_TOTAL = V_DISPLAY + V_FRONT + V_SYNC + V_BACK
 FRAME = H_TOTAL * V_TOTAL
 
-QR_X0, QR_Y0, MODULE = 160, 80, 16
+QR_X0, QR_Y0, MODULE = 146, 66, 12
 
-CLK_HZ = 25_000_000
+CLK_HZ = 25_175_000
 TICK_HZ = CLK_HZ * 7 / 800
-VOICES = 0
+VOICES = 4
 
 # uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]}
 PALETTE = [bytes(3)] * 256
@@ -59,7 +59,7 @@ class Tb:
         dut.rst_n.value = 0
         await ClockCycles(dut.clk, 10)
         dut.rst_n.value = 1
-        await ClockCycles(dut.clk, 2)
+        await ClockCycles(dut.clk, 3)
         self.cycle = 0
 
     def _pins(self, cs_n, sck, mosi):
@@ -110,9 +110,9 @@ def check_frame(dut, img, text, dark, light, bg, name):
     m = qr_model.matrix(text)
     want = {1: rgb6(dark), 0: rgb6(light)}
     bad = []
-    for r in range(21):
-        for c in range(21):
-            for dy, dx in ((1, 1), (8, 8), (14, 14)):
+    for r in range(qr_model.SIZE):
+        for c in range(qr_model.SIZE):
+            for dy, dx in ((1, 1), (6, 6), (10, 10)):
                 px = img.getpixel((QR_X0 + MODULE * c + dx, QR_Y0 + MODULE * r + dy))
                 if px != want[m[r][c]]:
                     bad.append((r, c))
@@ -146,7 +146,8 @@ async def test_qr(dut):
 
     dark, light, bg = 0b110000, 0b001111, 0b000000
     await tb.spi(bytes([0x00, dark, light, bg]), half=2)
-    text = b"0123456789abcdefg"
+    text = b"https://github.com/xieliwei/tt-qr-spi/42"
+    assert len(text) == 40
     await tb.spi(bytes([0x80]) + text + b"XYZ", half=2)
     img = await tb.capture_frame()
     check_frame(dut, img, text, dark, light, bg, "frame_max")
@@ -172,7 +173,7 @@ async def audio_levels(tb, n, block=64):
 
 
 def half_period(levels, block=64):
-    hi = [lv > 0.25 for lv in levels]
+    hi = [lv > 0.5 / max(VOICES, 1) for lv in levels]
     edges = [i for i in range(1, len(hi)) if hi[i] != hi[i - 1]]
     assert len(edges) >= 4, "no square wave on uio[7]"
     return (edges[-1] - edges[0]) * block / (len(edges) - 1)
@@ -192,7 +193,7 @@ async def test_audio(dut):
         assert tb.audio() == 0
         await ClockCycles(dut.clk, 1)
 
-    for v, p in enumerate([10, 25][:VOICES]):
+    for v, p in enumerate([10, 25, 40, 55][:VOICES]):
         regs = [0, 0] * VOICES
         regs[2 * v:2 * v + 2] = [p >> 8, p & 0xFF]
         await tb.spi(bytes([0x08] + regs))
@@ -202,8 +203,8 @@ async def test_audio(dut):
         dut._log.info(f"voice {v}: P={p} {f:.1f} Hz, expected {f_want:.1f} Hz")
         assert abs(f / f_want - 1) < 0.01
 
-    if VOICES == 2:
-        await tb.spi(bytes([0x08, 0, 10, 0, 25]))
+    if VOICES > 1:
+        await tb.spi(bytes([0x08] + [0, 10, 0, 25, 0, 40, 0, 55][:2 * VOICES]))
         n = 200_000
         ones = 0
         for _ in range(n):

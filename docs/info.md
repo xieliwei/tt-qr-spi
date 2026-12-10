@@ -46,6 +46,16 @@ The cocotb testbench (`test/`) sends text and colours, captures VGA frames, comp
 every module with the reference model `test/qr_model.py` and decodes each frame with
 zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
+## Physical / timing (GDS commit `48f3999`, run 48570169168)
+
+- Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 91.4%
+- Constraint: 39.722 ns (25.175 MHz). Hold met at all 9 corners.
+- Setup vs 25.175 MHz: typical and fast corners MET (nom_tt WNS +14.71 ns → fmax 40.0 MHz). All three slow corners (ss, 125 °C, 3.0 V) VIOLATED; worst is max_ss WNS −14.48 ns / TNS −289.50 ns → fmax 18.45 MHz.
+- Critical path on max_ss: audio voice FF on gated `aclk` through the four-voice mixer into `audio_out` on `clk`.
+- Current RTL removes both ICGs, clocks audio from `clk` with a tick enable, and pipelines the RS feedback multiply; re-run STA before tapeout.
+
+Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
+
 ## External hardware
 
 - TinyVGA Pmod and a VGA monitor

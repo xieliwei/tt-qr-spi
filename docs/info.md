@@ -5,6 +5,12 @@ byte mode, mask 0, up to 40 characters) and shown on a 640x480 VGA display
 (25.175 MHz clock, 60 Hz refresh). Each module is 12 x 12 pixels, with a 4-module quiet
 zone. The dark, light and background colours are programmable.
 
+25.175 MHz is the functional clock used in simulation, and the pixel clock the VGA
+counters are built for. It is not a met timing spec. The slow-corner STA limit is
+14.4 MHz (max_ss, slack −29.86 ns at 39.722 ns). A slow part at 25.175 MHz can show
+a wrong QR module. The typical corner meets 25.175 MHz (about +7 ns on nom_tt).
+Hold is met everywhere; the fast hold slack is only +0.16 ns.
+
 The characters are stored in a latch RAM. Mode, length, terminator and pad bits are
 generated on read. The 15 Reed-Solomon EC codewords are computed during vertical
 blanking after each text write, so a new code is shown from the next frame.
@@ -47,13 +53,13 @@ The cocotb testbench (`test/`) sends text and colours, captures VGA frames, comp
 every module with the reference model `test/qr_model.py` and decodes each frame with
 zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
-## Physical / timing (GDS commit `631055c`, run 48611875081)
+## Physical / timing (GDS commit `11de2a0`, run 48634641153)
 
 - Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9% (3,905 cells excluding fill). Placement density target 80%.
-- Constraint: 39.722 ns (25.175 MHz). Hold met at all 9 corners (worst slack +0.16 ns). DRC, LVS and antenna clean.
-- Setup vs 25.175 MHz: typical and fast corners met (nom_tt WNS +7.00 ns, fmax 30.6 MHz). All three slow corners missed. Worst is max_ss WNS −29.86 ns, TNS −37.29 ns, 10 paths, fmax 14.4 MHz.
-- Critical path on max_ss: `enc.k[0]` through the codeword-bit mux into the bit register (arrival 72.63 ns, required 42.77 ns). The same path was −19.45 ns on the previous place. Audio is on `clk` with a tick enable. One clock gate remains, on the Reed–Solomon update.
-- 25.175 MHz is the VGA clock. It is not a slow-corner timing closure. Rate the slow corner at 14.4 MHz.
+- STA constraint: 39.722 ns (25.175 MHz). That is the VGA and simulation clock, not a slow-corner closure. Hold met at all 9 corners. The fast hold slack is +0.16 ns. DRC, LVS and antenna clean.
+- Setup: typical and fast corners meet 25.175 MHz (nom_tt slack +7.00 ns). All three slow corners miss. Worst is max_ss at 125 °C and 3.0 V, slack −29.86 ns, TNS −37.29 ns, 10 paths, 14.4 MHz. A slow part at 25.175 MHz can show a wrong QR module.
+- The worst max_ss path is `enc.k[0]` through the codeword-bit mux into the bit register (arrival 72.63 ns, required 42.77 ns).
+- A pipelined codeword mux was tried and removed. At about 85% utilisation it still would not legalize, even at 80 ns. Audio stays on `clk` with a tick enable. One clock gate remains, on the Reed–Solomon update.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

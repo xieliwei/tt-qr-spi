@@ -72,7 +72,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
 <header class="mast">
   <div class="wrap">
     <h1 class="pn">TT_QR_SPI</h1>
-    <div class="meta"><b>PRELIMINARY</b><br>Rev 0.4, December 2026<br>Author: xieliwei</div>
+    <div class="meta"><b>PRELIMINARY</b><br>Rev 0.5, December 2026<br>Author: xieliwei</div>
     <p class="sub">SPI-programmable QR code generator with VGA output and four-voice audio</p>
   </div>
 </header>
@@ -89,7 +89,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
         <li>On-chip QR code encoder: version 3 (29 × 29), error correction level L, byte mode</li>
         <li>Up to 40 bytes of text per symbol</li>
         <li>On-chip Reed–Solomon encoder, GF(2<sup>8</sup>), 15 EC codewords</li>
-        <li>640 × 480 VGA at 60 Hz when clk is 25.175 MHz. Setup at that clock is met at the typical and fast corners, and missed at the slow corner (14.4 MHz on the current GDS)</li>
+        <li>640 × 480 VGA at 60 Hz when the functional clock is 25.175 MHz. That rate is not a met timing spec. The slow-corner STA limit is 14.4 MHz, and a slow part at 25.175 MHz can show a wrong QR module</li>
         <li>12 × 12 pixel modules with 4-module quiet zone</li>
         <li>Three programmable 6-bit colours: dark modules, light modules, background</li>
         <li>Four square-wave voices, 11-bit period, 53.8 Hz to 55.07 kHz</li>
@@ -117,7 +117,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
           <tr><td data-l="Parameter">Process</td><td data-l="Value">GF180MCU (gf180mcuD)</td></tr>
           <tr><td data-l="Parameter">Footprint</td><td data-l="Value">Tiny Tapeout 1 × 2 tiles, 346.64 × 325.36 µm</td></tr>
           <tr><td data-l="Parameter">Supply</td><td data-l="Value">3.3 V core, 3.3 V I/O</td></tr>
-          <tr><td data-l="Parameter">Clock</td><td data-l="Value">25.175 MHz</td></tr>
+          <tr><td data-l="Parameter">Clock</td><td data-l="Value">25.175 MHz functional (VGA, simulation). Slow-corner STA limit 14.4 MHz</td></tr>
           <tr><td data-l="Parameter">Interface</td><td data-l="Value">SPI mode 0, write only</td></tr>
           <tr><td data-l="Parameter">Video</td><td data-l="Value">VGA 640 × 480, 2 bits per colour</td></tr>
           <tr><td data-l="Parameter">Audio</td><td data-l="Value">4 voices, 1-bit sigma-delta</td></tr>
@@ -125,6 +125,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       </table>
     </div>
   </div>
+  <p class="note">The functional clock, and the clock used in simulation, is 25.175 MHz. That is the VGA pixel clock for 640 × 480 at 60 Hz. It is not a met timing spec. The slow-corner STA limit is 14.4 MHz: on max_ss at 125 °C and 3.0 V the setup slack is −29.86 ns at a 39.722 ns period. A slow part at 25.175 MHz can show a wrong QR module. The typical corner meets 25.175 MHz, about +7 ns on nom_tt. Fast corners meet it too. Hold is met at every corner. The fast hold slack is only +0.16 ns. A pipelined codeword mux was tried and removed. At about 85% utilisation it still would not legalize, even at 80 ns.</p>
 
   <figure>
     <div class="fig-scroll">
@@ -200,7 +201,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
     <caption><b>Table 2.</b> Pin functions</caption>
     <thead><tr><th>Pin</th><th>Name</th><th>Type</th><th>Description</th></tr></thead>
     <tbody>
-      <tr><td>clk</td><td>CLK</td><td>Input</td><td>System and pixel clock, 25.175 MHz</td></tr>
+      <tr><td>clk</td><td>CLK</td><td>Input</td><td>System and pixel clock. Simulation and 60 Hz VGA use 25.175 MHz. Slow-corner setup limit is 14.4 MHz.</td></tr>
       <tr><td>rst_n</td><td>RST_N</td><td>Input</td><td>Reset, active low. Hold for at least 10 clock cycles with clk running.</td></tr>
       <tr><td>ena</td><td>ENA</td><td>Input</td><td>Design select from the Tiny Tapeout mux. Not used internally.</td></tr>
       <tr><td>ui[0]</td><td>CS_n</td><td>Input</td><td>SPI chip select, active low</td></tr>
@@ -243,13 +244,14 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       <tr><td>V<sub>DDIO</sub></td><td>I/O supply voltage, single rail</td><td class="n"></td><td class="n">3.3</td><td class="n">3.3</td><td>V</td></tr>
       <tr><td>V<sub>DDIO</sub></td><td>I/O supply voltage, separate rail</td><td class="n">3.3</td><td class="n"></td><td class="n">5.0</td><td>V</td></tr>
       <tr><td>T<sub>J</sub></td><td>Junction temperature</td><td class="n">−40</td><td class="n">25</td><td class="n">125</td><td>°C</td></tr>
-      <tr><td>f<sub>CLK</sub></td><td>System clock frequency</td><td class="n"></td><td class="n">25.175</td><td class="n">25.175</td><td>MHz</td></tr>
+      <tr><td>f<sub>CLK</sub></td><td>Functional clock, simulation and VGA 640 × 480 at 60 Hz. Not a slow-corner timing limit</td><td class="n"></td><td class="n">25.175</td><td class="n"></td><td>MHz</td></tr>
+      <tr><td>f<sub>CLK</sub></td><td>Slow-corner setup limit, max_ss, 125 °C, 3.0 V, slack −29.86 ns at 39.722 ns</td><td class="n"></td><td class="n"></td><td class="n">14.4</td><td>MHz</td></tr>
       <tr><td>f<sub>SCK</sub></td><td>SPI clock frequency</td><td class="n"></td><td class="n"></td><td class="n">f<sub>CLK</sub>/4</td><td>MHz</td></tr>
       <tr><td>t<sub>RST</sub></td><td>Reset low time, clk running</td><td class="n">10</td><td class="n"></td><td class="n"></td><td>t<sub>CLK</sub></td></tr>
     </tbody>
   </table>
   </div>
-  <p class="note">Post-PnR setup at 39.722 ns, GDS run 48611875081 (commit <code>631055c</code>): met at every typical and fast corner, missed at all three slow corners (ss, 125 °C, 3.0 V). Worst slack is −29.86 ns on <code>max_ss_125C_3v00</code>, which is a 14.4 MHz clock. See Table 16. Feeding 25.175 MHz still produces 60 Hz VGA at the typical corner. It does not close timing in the slow corner.</p>
+  <p class="note">The functional clock, and the clock used in simulation, is 25.175 MHz. That is the VGA pixel clock for 640 × 480 at 60 Hz. It is not a met timing spec. The slow-corner STA limit is 14.4 MHz: on max_ss at 125 °C and 3.0 V the setup slack is −29.86 ns at a 39.722 ns period. A slow part at 25.175 MHz can show a wrong QR module. The typical corner meets 25.175 MHz, about +7 ns on nom_tt. Fast corners meet it too. Hold is met at every corner. The fast hold slack is only +0.16 ns. A pipelined codeword mux was tried and removed. At about 85% utilisation it still would not legalize, even at 80 ns. These figures are from GDS run 48634641153, commit <code>11de2a0</code>.</p>
   <div class="scroll">
   <table>
     <caption><b>Table 5.</b> I/O DC characteristics, V<sub>DDIO</sub> = 4.5 V to 5.5 V, T<sub>J</sub> = −40 °C to 125 °C</caption>
@@ -282,7 +284,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
   </div>
   <div class="scroll">
   <table>
-    <caption><b>Table 7.</b> Characteristics at f<sub>CLK</sub> = 25.175 MHz</caption>
+    <caption><b>Table 7.</b> Characteristics at the functional clock, f<sub>CLK</sub> = 25.175 MHz. Not a slow-corner timing result</caption>
     <thead><tr><th>Parameter</th><th>Conditions</th><th class="n">Value</th><th>Unit</th></tr></thead>
     <tbody>
       <tr><td>Horizontal line rate</td><td>800 clocks per line</td><td class="n">31.47</td><td>kHz</td></tr>
@@ -322,7 +324,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
   </figure>
   <div class="scroll">
   <table>
-    <caption><b>Table 8.</b> SPI timing requirements (t<sub>CLK</sub> = 39.72 ns)</caption>
+    <caption><b>Table 8.</b> SPI timing in clock cycles. The nanosecond column is those cycles at the 25.175 MHz functional clock, not a slow-corner STA limit</caption>
     <thead><tr><th>Symbol</th><th>Parameter</th><th class="n">Min</th><th class="n">Min at 25.175 MHz</th><th>Unit</th></tr></thead>
     <tbody>
       <tr><td>t<sub>SCK</sub></td><td>SCK period</td><td class="n">4 t<sub>CLK</sub></td><td class="n">159</td><td>ns</td></tr>
@@ -459,7 +461,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
     <li>Connect uo[7:0] to a TinyVGA Pmod and a VGA monitor.</li>
     <li>Connect ui[2:0] to an SPI master, for example the RP2040 on the Tiny Tapeout demo board.</li>
     <li>Connect uio[7] to the Tiny Tapeout Audio Pmod, or to a first-order RC low-pass filter (for example 1 kΩ and 10 nF, f<sub>c</sub> ≈ 16 kHz) followed by an amplifier.</li>
-    <li>Run clk at 25.175 MHz for 60 Hz VGA. Slow-corner silicon misses setup at that clock (14.4 MHz on the current GDS).</li>
+    <li>For a 60 Hz picture, run clk at 25.175 MHz. That is the functional clock, not a met timing spec. A slow part at 25.175 MHz can show a wrong QR module. The slow-corner STA limit is 14.4 MHz (max_ss slack −29.86 ns at 39.722 ns).</li>
   </ul>
   <h3>6.2 Programming examples</h3>
   <div class="code"><button type="button" data-copy="ex1">Copy</button><pre id="ex1">CS_n low, 80 68 74 74 70 73 3A 2F 2F 65 78 2E 63 6F, CS_n high
@@ -480,7 +482,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   <h2><span>7</span>Implementation</h2>
     <div class="scroll">
   <table>
-    <caption><b>Table 15.</b> Implementation summary, GDS run 48611875081 (commit <code>631055c</code>)</caption>
+    <caption><b>Table 15.</b> Implementation summary, GDS run 48634641153 (commit <code>11de2a0</code>)</caption>
     <thead><tr><th>Item</th><th class="n">Value</th></tr></thead>
     <tbody>
       <tr><td>Standard cell library</td><td class="n">gf180mcu_fd_sc_mcu7t5v0</td></tr>
@@ -494,8 +496,8 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
       <tr><td>Cell area, excluding fill</td><td class="n">98,110 µm²</td></tr>
       <tr><td>Instance utilisation</td><td class="n">90.9%</td></tr>
       <tr><td>Placement density target</td><td class="n">80%</td></tr>
-      <tr><td>Timing constraint</td><td class="n">39.722 ns (25.175 MHz)</td></tr>
-      <tr><td>Hold</td><td class="n">Met at all 9 corners (worst +0.16 ns)</td></tr>
+      <tr><td>Timing constraint</td><td class="n">39.722 ns (25.175 MHz VGA clock; slow corners miss it)</td></tr>
+      <tr><td>Hold</td><td class="n">Met at all 9 corners (fast hold slack +0.16 ns)</td></tr>
       <tr><td>DRC, LVS, antenna</td><td class="n">Clean</td></tr>
       <tr><td>Core power estimate (tt)</td><td class="n">9.0 mW</td></tr>
     </tbody>
@@ -503,7 +505,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   </div>
   <div class="scroll">
   <table>
-    <caption><b>Table 16.</b> Post-PnR setup at 39.722 ns, commit <code>631055c</code>, Actions run 48611875081. f<sub>max</sub> = 1 / (39.722 ns − WNS).</caption>
+    <caption><b>Table 16.</b> Post-PnR setup against a 39.722 ns (25.175 MHz) constraint, commit <code>11de2a0</code>, Actions run 48634641153. f<sub>max</sub> = 1 / (39.722 ns − WNS). Slow corners miss that constraint. Typical and fast corners meet it.</caption>
     <thead><tr><th>Corner</th><th class="n">WNS, ns</th><th class="n">TNS, ns</th><th class="n">f<sub>max</sub>, MHz</th><th class="n">Setup viol.</th><th>Result</th></tr></thead>
     <tbody>
       <tr><td>nom_tt_025C_3v30</td><td class="n">+7.00</td><td class="n">0.00</td><td class="n">30.56</td><td class="n">0</td><td>MET</td></tr>
@@ -518,7 +520,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
     </tbody>
   </table>
   </div>
-  <p>On <code>max_ss_125C_3v00</code> the critical path is <code>enc.k[0]</code> through the codeword-bit mux into the bit register. Arrival is 72.63 ns, required time is 42.77 ns. Slew repair sits on that net; the next path in the same corner is −1.84 ns. The same path on the previous place (run 48605374219) was −19.45 ns, so the slow-corner slack moves by about 10 ns from one placement to the next. Audio runs on <code>clk</code> with a tick enable. The Reed–Solomon register still uses one clock gate and updates every eighth message bit. Tiny Tapeout does not fail GDS on slow-corner setup. Typical-corner setup is met. A 25.175 MHz VGA clock is the functional spec, and it is not a slow-corner timing spec. Rate the slow corner at 14.4 MHz.</p>
+  <p>GDS, precheck and gate-level simulation passed on run 48634641153. Setup was checked at 39.722 ns. The functional clock, and the clock used in simulation, is 25.175 MHz. It is not a met timing spec. Slow corners fail setup. On max_ss at 125 °C and 3.0 V the slack is −29.86 ns, TNS −37.29 ns, 10 paths, which is a 14.4 MHz clock. The worst path is <code>enc.k[0]</code> through the codeword-bit mux into the bit register: arrival 72.63 ns, required 42.77 ns. The next path in that corner is −1.84 ns. A slow part at 25.175 MHz can show a wrong QR module. Typical and fast corners meet 25.175 MHz. nom_tt slack is about +7 ns. Hold is met at all nine corners. The fast hold slack is only +0.16 ns. A pipelined codeword mux was tried and removed. At about 85% utilisation it still would not legalize, even at 80 ns. Audio runs on <code>clk</code> with a tick enable. The Reed–Solomon register still uses one clock gate and updates every eighth message bit.</p>
 </section>
 
 <section id="rev">
@@ -526,6 +528,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   <table>
     <thead><tr><th>Revision</th><th>Date</th><th>Changes</th></tr></thead>
     <tbody>
+      <tr><td>0.5</td><td>December 2026</td><td>GDS run 48634641153. 25.175 MHz stays the VGA and simulation clock. Slow-corner STA limit is 14.4 MHz (max_ss slack −29.86 ns). A slow part at 25.175 MHz can show a wrong QR module</td></tr>
       <tr><td>0.4</td><td>December 2026</td><td>Latch enable closes while reset data is still stable. STA from run 48611875081: slow-corner clock 14.4 MHz. Pixel pipeline is not reset; it refills from the counters</td></tr>
       <tr><td>0.3</td><td>December 2026</td><td>STA table from an earlier GDS; audio moved onto clk; one EC clock gate kept</td></tr>
       <tr><td>0.2</td><td>December 2026</td><td>QR version 3 with 40-byte capacity, four voices, 1 × 2 tiles, 25.175 MHz clock, figures from the GDS flow</td></tr>
@@ -534,7 +537,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   </table>
 </section>
 </main>
-<footer><div class="wrap">TT_QR_SPI preliminary datasheet, Rev 0.4. Numbers are from RTL, gate-level simulation and GDS run 48611875081, and may change.</div></footer>
+<footer><div class="wrap">TT_QR_SPI preliminary datasheet, Rev 0.5. Numbers are from RTL, gate-level simulation and GDS run 48634641153. 25.175 MHz is the VGA and simulation clock, not a slow-corner timing spec.</div></footer>
 <script>
 {
   for (const b of document.querySelectorAll('[data-copy]')) {

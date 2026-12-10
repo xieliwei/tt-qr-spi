@@ -249,7 +249,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
     </tbody>
   </table>
   </div>
-  <p class="note">Post-PnR setup at 39.722 ns for GDS commit <code>48f3999</code>: met at all typical and fast corners; violated at all three slow corners (ss, 125 °C, 3.0 V). Worst WNS −14.48 ns on <code>max_ss_125C_3v00</code>, on the audio voice-to-mixer path through a gated clock. See Table 15–16. RTL in Rev 0.3 removes both integrated clock gates; re-check STA before tapeout.</p>
+  <p class="note">Post-PnR setup at 39.722 ns for GDS commit <code>48f3999</code>: met at all typical and fast corners; violated at all three slow corners (ss, 125 °C, 3.0 V). Worst WNS −14.48 ns on <code>max_ss_125C_3v00</code>, on the audio voice-to-mixer path through a gated clock. See Table 15–16. Rev 0.3 keeps one ICG on the Reed–Solomon update, moves audio onto <code>clk</code> with a tick enable, and pipelines the RS feedback; re-check STA before tapeout.</p>
   <div class="scroll">
   <table>
     <caption><b>Table 5.</b> I/O DC characteristics, V<sub>DDIO</sub> = 4.5 V to 5.5 V, T<sub>J</sub> = −40 °C to 125 °C</caption>
@@ -479,7 +479,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
       <tr><td>Standard cells, excluding fill</td><td class="n">3,807</td></tr>
       <tr><td>Flip-flops (dffq)</td><td class="n">335</td></tr>
       <tr><td>Latches (latq)</td><td class="n">382</td></tr>
-      <tr><td>Integrated clock gates</td><td class="n">2 (removed in Rev 0.3 RTL)</td></tr>
+      <tr><td>Integrated clock gates</td><td class="n">2 pre-change; Rev 0.3 keeps 1 (EC)</td></tr>
       <tr><td>Cell area, excluding fill</td><td class="n">98,676 µm²</td></tr>
       <tr><td>Instance utilisation</td><td class="n">91.4%</td></tr>
       <tr><td>Timing constraint</td><td class="n">39.722 ns (25.175 MHz)</td></tr>
@@ -506,7 +506,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
     </tbody>
   </table>
   </div>
-  <p>On <code>max_ss_125C_3v00</code>, the critical path is <code>synth.g_voice[0].q</code> (on gated <code>aclk</code>) through the four-voice mixer into <code>audio_out</code> on <code>clk</code> (arrival 56.6 ns, required 42.2 ns). Other failing groups are voice-counter bits on <code>aclk</code> and Reed–Solomon <code>ecr</code> updates. Tiny Tapeout CI only fails the flow on typical-corner setup. Rev 0.3 removes both ICGs, runs audio on <code>clk</code> with a tick enable, and pipelines the RS feedback multiply; Table 16 remains the pre-change GDS result until a new run reports numbers.</p>
+  <p>On <code>max_ss_125C_3v00</code>, the critical path is <code>synth.g_voice[0].q</code> (on gated <code>aclk</code>) through the four-voice mixer into <code>audio_out</code> on <code>clk</code> (arrival 56.6 ns, required 42.2 ns). Other failing groups are voice-counter bits on <code>aclk</code> and Reed–Solomon <code>ecr</code> updates. Tiny Tapeout CI only fails the flow on typical-corner setup. Rev 0.3 drops the audio ICG, runs audio on <code>clk</code> with a tick enable, keeps the EC ICG, and pipelines the RS feedback multiply; Table 16 remains the pre-change GDS result until a new run reports numbers.</p>
 </section>
 
 <section id="rev">
@@ -514,7 +514,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   <table>
     <thead><tr><th>Revision</th><th>Date</th><th>Changes</th></tr></thead>
     <tbody>
-      <tr><td>0.3</td><td>December 2026</td><td>STA table from GDS artifacts; remove ICGs; sync reset on pipeline/SPI/audio/RS; latch reset covers both sync stages</td></tr>
+      <tr><td>0.3</td><td>December 2026</td><td>STA table from GDS artifacts; drop audio ICG; pipeline RS feedback; sync reset on pipeline/SPI/audio/RS; latch reset covers both sync stages</td></tr>
       <tr><td>0.2</td><td>December 2026</td><td>QR version 3 with 40-byte capacity, four voices, 1 × 2 tiles, 25.175 MHz clock, figures from the GDS flow</td></tr>
       <tr><td>0.1</td><td>December 2026</td><td>Preliminary release, pre-silicon</td></tr>
     </tbody>

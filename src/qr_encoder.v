@@ -129,17 +129,16 @@ module qr_encoder #(
 
   wire go = !busy && dirty && vblank && (step_q == 4'd0);
 
-  // Two-stage EC update: capture feedback, then apply the 15-byte GF mul.
-  // Avoids a single-cycle path through both the feedback XOR and all gmuls.
+  // Two-stage EC update: capture feedback on clk, then apply the 15-byte GF
+  // mul on a gated clock so the heavy cone is not retimed every cycle.
   wire ec_clr = go || !rst_n;
   always @(posedge clk) begin
     if (ec_clr)          fb_q <= 8'd0;
     else if (step_q[2])  fb_q <= fb;
   end
-  always @(posedge clk) begin
-    if (ec_clr)          ecr <= {ECBITS{1'b0}};
-    else if (step_q[3])  ecr <= ec_next;
-  end
+  wire ec_clk;
+  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[3]), .gclk(ec_clk));
+  always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
 
   always @(posedge clk) begin
     if (!rst_n) sh <= 8'd0;

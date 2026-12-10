@@ -25,8 +25,8 @@ FRAME = H_TOTAL * V_TOTAL
 
 QR_X0, QR_Y0, MODULE = 146, 66, 12
 # uo_out is this many clocks behind the VGA counters (render column
-# register, plus the codeword index and byte registers).
-PIPE = 3
+# register, plus the codeword-address register).
+PIPE = 2
 
 CLK_HZ = 25_175_000
 TICK_HZ = CLK_HZ * 7 / 800

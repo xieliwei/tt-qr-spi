@@ -1,7 +1,7 @@
 `default_nettype none
 
 // QR version 3-L, byte mode. Text store and Reed-Solomon encoder.
-// rd_bit is bit rd_k (0..566, MSB first) of the codeword stream, four clocks later.
+// rd_bit is bit rd_k (0..566, MSB first) of the codeword stream, three clocks later.
 // EC codewords are computed during vblank after commit.
 module qr_encoder #(
     parameter            MAX_LEN      = 53,
@@ -48,7 +48,6 @@ module qr_encoder #(
   wire [7:0]       wd0 = rst_d ? 8'h00 : wr_byte;
   wire [7:0]       wd1 = rst_d ? 8'hFF : wr_byte;
   wire [TBITS-1:0] chars;
-  wire [7:0]       ch_byte [0:MAX_LEN-1];
   genvar gi, bi;
   generate
     for (gi = 0; gi < MAX_LEN; gi = gi + 1) begin : g_ram
@@ -58,15 +57,13 @@ module qr_encoder #(
         assign d[bi] = RV[bi] ? wd1[bi] : wd0[bi];
       end
       latch #(8) l_mem (.en((we_q && (len == gi)) || !rst_n), .d(d), .q(chars[8*(MAX_LEN-1-gi) +: 8]));
-      assign ch_byte[gi] = chars[8*(MAX_LEN-1-gi) +: 8];
     end
   endgenerate
 
   // Codeword stream read.
-  // k[0] used to select one bit out of the whole message in one cycle
-  // (fanout into every byte). Index, then byte, then the bit.
+  // The bit address is registered before the 1-bit mux, so k[0] does not
+  // fan out into every message bit in the same cycle.
   reg  [ECBITS-1:0] ecr;
-  wire [7:0]        ec_byte [0:N_EC-1];
   reg               busy;
   reg  [8:0]        ek;
   reg  [9:0]        k;
@@ -138,36 +135,31 @@ module qr_encoder #(
     end
   end
 
-  wire [5:0] data_i = (bidx_q < MAX_LEN) ? bidx_q : 6'd0;
-  wire [3:0] ec_i   = (bidx_q < N_EC) ? bidx_q[3:0] : 4'd0;
+  // 1-bit mux from the registered address. Same shape as the old
+  // chars[idx] read, but the address is already a register.
+  wire [8:0] data_at = {bidx_q, bitn_q};
+  wire [9:0] txt_full = (TBITS - 10'd1) - {1'b0, data_at};
+  wire [8:0] txt_idx  = txt_full[9] ? 9'd0 : txt_full[8:0];
+  wire [6:0] ec_at    = {bidx_q[3:0], bitn_q};
+  wire [7:0] ec_full  = (ECBITS - 8'd1) - {1'b0, ec_at};
+  wire [6:0] ec_idx   = ec_full[7] ? 7'd0 : ec_full[6:0];
   wire [7:0] pad_byte = (k3_q ^ len0_q) ? 8'h11 : 8'hEC;
 
-  reg [7:0] byte_q;
-  reg [2:0] bitn_b;
-  reg       is0_q;
-  always @(posedge clk) begin
-    if (!rst_n) begin
-      byte_q <= 8'd0;
-      bitn_b <= 3'd0;
-      is0_q  <= 1'b1;
-    end else begin
-      is0_q  <= (kind_q == K_ZERO);
-      bitn_b <= bitn_q;
-      case (kind_q)
-        K_EC:    byte_q <= ec_byte[ec_i];
-        K_MODE:  byte_q <= 8'b0100_0000;
-        K_LEN:   byte_q <= len8_q;
-        K_DATA:  byte_q <= ch_byte[data_i];
-        K_PAD:   byte_q <= pad_byte;
-        default: byte_q <= 8'd0;
-      endcase
-    end
+  reg bit_v;
+  always @* begin
+    case (kind_q)
+      K_EC:    bit_v = ecr[ec_idx];
+      K_MODE:  bit_v = (bitn_q == 3'd1);
+      K_LEN:   bit_v = len8_q[3'd7 - bitn_q];
+      K_DATA:  bit_v = chars[txt_idx];
+      K_PAD:   bit_v = pad_byte[3'd7 - bitn_q];
+      default: bit_v = 1'b0;
+    endcase
   end
-
   reg bit_q;
   always @(posedge clk) begin
     if (!rst_n) bit_q <= 1'b0;
-    else        bit_q <= is0_q ? 1'b0 : byte_q[3'd7 - bitn_b];
+    else        bit_q <= bit_v;
   end
   assign rd_bit = bit_q;
 
@@ -191,25 +183,24 @@ module qr_encoder #(
   reg  [7:0]        sh;
   reg               dirty;
   reg               rst_ec_n;
-  reg  [4:0]        step_q;
+  reg  [3:0]        step_q;
   wire [7:0]        fb       = sh ^ ecr[ECBITS-1 -: 8];
   wire [ECBITS-1:0] ec_shift = {ecr[ECBITS-9:0], 8'h00};
   wire [ECBITS-1:0] ec_next;
   generate
     for (gi = 0; gi < N_EC; gi = gi + 1) begin : g_rs
       assign ec_next[8*gi +: 8] = ec_shift[8*gi +: 8] ^ gmul(fb, GEN[8*gi +: 8]);
-      assign ec_byte[N_EC-1-gi] = ecr[8*gi +: 8];
     end
   endgenerate
 
-  wire go = !busy && dirty && vblank && (step_q == 5'd0);
+  wire go = !busy && dirty && vblank && (step_q == 4'd0);
 
   // rst_ec_n is a private copy so reset does not share the text-RAM fanout
   // into the gated EC flops.
   wire ec_clk;
   wire ec_clr = go || !rst_ec_n;
-  // step_q[4] matches the two extra codeword registers (index, byte).
-  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[4]), .gclk(ec_clk));
+  // step_q[3] matches the extra codeword-address register.
+  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[3]), .gclk(ec_clk));
   always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
 
   always @(posedge clk) sh <= {sh[6:0], bit_q};
@@ -219,12 +210,12 @@ module qr_encoder #(
       busy     <= 1'b0;
       dirty    <= 1'b1;
       ek       <= 9'd0;
-      step_q   <= 5'd0;
+      step_q   <= 4'd0;
       rst_ec_n <= 1'b0;
     end else begin
       rst_ec_n <= 1'b1;
       dirty    <= commit | (dirty & ~go);
-      step_q   <= {step_q[3:0], busy && (ek[2:0] == 3'd7)};
+      step_q   <= {step_q[2:0], busy && (ek[2:0] == 3'd7)};
       if (go) begin
         busy <= 1'b1;
         ek   <= 9'd0;

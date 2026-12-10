@@ -162,7 +162,6 @@ module tt_um_qr_spi(
   wire [9:0] r_k;
 
   qr_render render(
-    .clk(clk), .rst_n(rst_s),
     .r(a_r), .c(a_c),
     .is_func(r_func), .func_dark(r_fdark), .k(r_k), .mask(r_mask)
   );
@@ -177,8 +176,7 @@ module tt_um_qr_spi(
     b_mask  <= r_mask;
   end
 
-  // Codeword bit. b_* updates with the render column register.
-  // qr_bit is three clocks later: k, bit address, bit.
+  // C: codeword bit read (registered in the encoder)
   wire qr_bit;
   wire vblank = pix_y >= 10'd480;
 
@@ -193,22 +191,15 @@ module tt_um_qr_spi(
     .rd_bit(qr_bit)
   );
 
-  // p_*[2] is three clocks behind b_*, in step with qr_bit.
-  reg [2:0] p_act, p_sym, p_quiet, p_func, p_fdark, p_mask;
+  reg c_act, c_sym, c_quiet, c_func, c_fdark, c_mask;
   always @(posedge clk) begin
-    p_act   <= {p_act[1:0],   b_act};
-    p_sym   <= {p_sym[1:0],   b_sym};
-    p_quiet <= {p_quiet[1:0], b_quiet};
-    p_func  <= {p_func[1:0],  b_func};
-    p_fdark <= {p_fdark[1:0], b_fdark};
-    p_mask  <= {p_mask[1:0],  b_mask};
+    c_act   <= b_act;
+    c_sym   <= b_sym;
+    c_quiet <= b_quiet;
+    c_func  <= b_func;
+    c_fdark <= b_fdark;
+    c_mask  <= b_mask;
   end
-  wire c_act   = p_act[2];
-  wire c_sym   = p_sym[2];
-  wire c_quiet = p_quiet[2];
-  wire c_func  = p_func[2];
-  wire c_fdark = p_fdark[2];
-  wire c_mask  = p_mask[2];
 
   // D: colour
   wire dark = c_func ? c_fdark : (qr_bit ^ c_mask);
@@ -221,15 +212,14 @@ module tt_um_qr_spi(
     else                     rgb <= col_bg;
   end
 
-  // Syncs follow the pixels. Was 3 clocks; the render register and the
-  // codeword-address register add 2.
-  reg [4:0] hsync_d, vsync_d;
+  // Syncs delayed to match the pixel pipeline
+  reg [2:0] hsync_d, vsync_d;
   always @(posedge clk) begin
-    hsync_d <= {hsync_d[3:0], hsync};
-    vsync_d <= {vsync_d[3:0], vsync};
+    hsync_d <= {hsync_d[1:0], hsync};
+    vsync_d <= {vsync_d[1:0], vsync};
   end
-  wire hsync_q = hsync_d[4];
-  wire vsync_q = vsync_d[4];
+  wire hsync_q = hsync_d[2];
+  wire vsync_q = vsync_d[2];
 
   wire [1:0] R = rgb[5:4];
   wire [1:0] G = rgb[3:2];

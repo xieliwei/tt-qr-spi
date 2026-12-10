@@ -2,7 +2,7 @@
 
 Text sent over SPI is encoded as a QR code (version 3, 29 x 29 modules, ECC level L,
 byte mode, mask 0, up to 40 characters) and shown on a 640x480 VGA display
-(60 Hz at 25.175 MHz). This tile signs off at 12.5 MHz. Each module is 12 x 12 pixels, with a 4-module quiet
+(25.175 MHz clock, 60 Hz refresh). Each module is 12 x 12 pixels, with a 4-module quiet
 zone. The dark, light and background colours are programmable.
 
 The characters are stored in a latch RAM. Mode, length, terminator and pad bits are
@@ -47,16 +47,13 @@ The cocotb testbench (`test/`) sends text and colours, captures VGA frames, comp
 every module with the reference model `test/qr_model.py` and decodes each frame with
 zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
-## Physical / timing
+## Physical / timing (GDS commit `631055c`, run 48611875081)
 
-Current signoff is 80 ns (12.5 MHz), placement density target 88%. The 25.175 MHz constraint did not legalize after the codeword address was pipelined: utilization is about 85%, and repair_design could not place the extra buffers (11 cells at density 80, 45 cells at density 92).
-
-Previous placed GDS, commit `0136343`, run 48615951745 (same RTL as `631055c`):
-
-- Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9% (3,905 cells excluding fill).
+- Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9% (3,905 cells excluding fill). Placement density target 80%.
 - Constraint: 39.722 ns (25.175 MHz). Hold met at all 9 corners (worst slack +0.16 ns). DRC, LVS and antenna clean.
 - Setup vs 25.175 MHz: typical and fast corners met (nom_tt WNS +7.00 ns, fmax 30.6 MHz). All three slow corners missed. Worst is max_ss WNS −29.86 ns, TNS −37.29 ns, 10 paths, fmax 14.4 MHz.
-- Critical path on max_ss: `enc.k[0]` through the codeword-bit mux into the bit register (arrival 72.63 ns, required 42.77 ns). Audio is on `clk` with a tick enable. One clock gate remains, on the Reed–Solomon update.
+- Critical path on max_ss: `enc.k[0]` through the codeword-bit mux into the bit register (arrival 72.63 ns, required 42.77 ns). The same path was −19.45 ns on the previous place. Audio is on `clk` with a tick enable. One clock gate remains, on the Reed–Solomon update.
+- 25.175 MHz is the VGA clock. It is not a slow-corner timing closure. Rate the slow corner at 14.4 MHz.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

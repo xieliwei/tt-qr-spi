@@ -4,9 +4,10 @@
 //
 // Text stays in latches. The codeword is not a parallel bit mux: one byte is
 // loaded into an 8-bit shifter, and the bit shown to the row builder is the
-// shifter's top flip-flop. The builder walks placement order, one module per
-// clock, into a 29-bit row. VGA shifts that row. Each module row is drawn on
-// 12 scanlines, so the row is reloaded at the start of every line.
+// shifter's top flip-flop. The builder walks placement order into a 29-bit
+// row. VGA rotates that row once per symbol column; 29 columns bring it
+// back for the next scanline. The walk uses the pixel pattern decoder
+// during horizontal blank.
 //
 // EC codewords are computed during vertical blanking after a text commit.
 module qr_encoder #(
@@ -27,6 +28,10 @@ module qr_encoder #(
     input  wire [5:0] qy,
     input  wire [3:0] sx,
     input  wire [3:0] sy,
+    input  wire       mod_func,
+    output wire       walk_en,
+    output wire [4:0] walk_r,
+    output wire [4:0] walk_c,
     output wire       sym_bit
 );
   localparam N_EC   = 15;
@@ -94,13 +99,12 @@ module qr_encoder #(
   wire [4:0] wc  = right - {4'b0, j};
   wire [4:0] wr  = up ? (5'd28 - vert) : vert;
 
-  wire pat_func;
-  qr_render pat (
-      .r(wr), .c(wc),
-      .is_func(pat_func), .func_dark(), .mask()
-  );
-
-  wire fill_take = (state == S_FILL) && !pat_func;
+  // Walk only in horizontal blank so the pixel pattern decoder can be reused.
+  wire walking   = (state == S_FILL) && (pix_x >= 10'd640);
+  wire fill_take = walking && !mod_func;
+  assign walk_en = walking;
+  assign walk_r  = wr;
+  assign walk_c  = wc;
   wire take      = rs_take || fill_take;
   wire ec_rot    = fill_take && in_ec;
   wire last_pos  = (right == 5'd1) && (vert == 5'd28) && (j == 1'b1);
@@ -247,27 +251,29 @@ module qr_encoder #(
             end
           end
           S_FILL: begin
-            if (fill_take && (wr == brow)) row_fill[wc] <= bit_v;
-            if (fill_take) fk <= fk + 10'd1;
+            if (walking) begin
+              if (fill_take && (wr == brow)) row_fill[wc] <= bit_v;
+              if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
-            if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
-              $error("codeword walk ended at %0d", fk + {9'd0, fill_take});
+              if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
+                $error("codeword walk ended at %0d", fk + {9'd0, fill_take});
 `endif
-            if (j == 1'b0) begin
-              j <= 1'b1;
-            end else if (vert != 5'd28) begin
-              j    <= 1'b0;
-              vert <= vert + 5'd1;
-            end else if (!last_pos) begin
-              j    <= 1'b0;
-              vert <= 5'd0;
-              if (right == 5'd8) right <= 5'd5;
-              else               right <= right - 5'd2;
-            end else begin
-              state      <= S_IDLE;
-              held_valid <= 1'b1;
-              held_row   <= brow;
-              need_fill  <= 1'b0;
+              if (j == 1'b0) begin
+                j <= 1'b1;
+              end else if (vert != 5'd28) begin
+                j    <= 1'b0;
+                vert <= vert + 5'd1;
+              end else if (!last_pos) begin
+                j    <= 1'b0;
+                vert <= 5'd0;
+                if (right == 5'd8) right <= 5'd5;
+                else               right <= right - 5'd2;
+              end else begin
+                state      <= S_IDLE;
+                held_valid <= 1'b1;
+                held_row   <= brow;
+                need_fill  <= 1'b0;
+              end
             end
           end
           default: begin

@@ -47,13 +47,13 @@ The cocotb testbench (`test/`) sends text and colours, captures VGA frames, comp
 every module with the reference model `test/qr_model.py` and decodes each frame with
 zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
-## Physical / timing (GDS commit `e002340`, run 48605374219)
+## Physical / timing (GDS commit `631055c`, run 48611875081)
 
-- Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 89.3% (3,914 cells excluding fill). Placement density target 80%.
-- Constraint: 39.722 ns (25.175 MHz). Hold met at all 9 corners (worst slack +0.15 ns). DRC, LVS and antenna clean.
-- Setup vs 25.175 MHz: typical and fast corners met (nom_tt WNS +11.98 ns, fmax 36.1 MHz). All three slow corners missed. Worst is max_ss WNS −19.45 ns, TNS −37.65 ns, 15 paths, fmax 16.9 MHz.
-- Critical path on max_ss: `enc.k[0]` through the codeword-bit mux into the bit register (arrival 62.26 ns, required 42.80 ns). Audio is on `clk` with a tick enable. One clock gate remains, on the Reed–Solomon update.
-- 25.175 MHz is the VGA clock. It is not a slow-corner timing closure.
+- Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9% (3,905 cells excluding fill). Placement density target 80%.
+- Constraint: 39.722 ns (25.175 MHz). Hold met at all 9 corners (worst slack +0.16 ns). DRC, LVS and antenna clean.
+- Setup vs 25.175 MHz: typical and fast corners met (nom_tt WNS +7.00 ns, fmax 30.6 MHz). All three slow corners missed. Worst is max_ss WNS −29.86 ns, TNS −37.29 ns, 10 paths, fmax 14.4 MHz.
+- Critical path on max_ss: `enc.k[0]` through the codeword-bit mux into the bit register (arrival 72.63 ns, required 42.77 ns). The same path was −19.45 ns on the previous place. Audio is on `clk` with a tick enable. One clock gate remains, on the Reed–Solomon update.
+- 25.175 MHz is the VGA clock. It is not a slow-corner timing closure. Rate the slow corner at 14.4 MHz.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

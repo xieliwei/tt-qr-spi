@@ -157,14 +157,17 @@ module tt_um_qr_spi(
     a_quiet <= hact && vact;
   end
 
-  // B: module decode (the encoder registers the bit index)
+  // B: function pattern for this module. The data bit is a flip-flop in the encoder.
   wire       r_func, r_fdark, r_mask;
-  wire [9:0] r_k;
 
   qr_render render(
     .r(a_r), .c(a_c),
-    .is_func(r_func), .func_dark(r_fdark), .k(r_k), .mask(r_mask)
+    .is_func(r_func), .func_dark(r_fdark), .mask(r_mask)
   );
+
+  wire sym_bit;
+  reg  a_bit, b_bit, c_bit;
+  always @(posedge clk) a_bit <= sym_bit;
 
   reg b_act, b_sym, b_quiet, b_func, b_fdark, b_mask;
   always @(posedge clk) begin
@@ -174,21 +177,21 @@ module tt_um_qr_spi(
     b_func  <= r_func;
     b_fdark <= r_fdark;
     b_mask  <= r_mask;
+    b_bit   <= a_bit;
   end
 
-  // C: codeword bit read (registered in the encoder)
-  wire qr_bit;
+  // C: data bit, delayed with the function bits. sym_bit already matches qx.
   wire vblank = pix_y >= 10'd480;
 
   qr_encoder #(.MAX_LEN(TEXT_LEN)) enc(
-    .clk(clk), .rst_n(rst_s), .rst_q(rst_q),
+    .clk(clk), .rst_n(rst_s),
     .wr_start(cmd_valid & spi_byte[7]),
     .wr_valid(data_valid & text_mode),
     .wr_byte(spi_byte),
     .commit(spi_end & text_mode),
     .vblank(vblank),
-    .rd_k(r_k),
-    .rd_bit(qr_bit)
+    .pix_x(pix_x), .qx(qx), .qy(qy), .sx(sx), .sy(sy),
+    .sym_bit(sym_bit)
   );
 
   reg c_act, c_sym, c_quiet, c_func, c_fdark, c_mask;
@@ -199,10 +202,11 @@ module tt_um_qr_spi(
     c_func  <= b_func;
     c_fdark <= b_fdark;
     c_mask  <= b_mask;
+    c_bit   <= b_bit;
   end
 
   // D: colour
-  wire dark = c_func ? c_fdark : (qr_bit ^ c_mask);
+  wire dark = c_func ? c_fdark : (c_bit ^ c_mask);
 
   reg [5:0] rgb;
   always @(posedge clk) begin

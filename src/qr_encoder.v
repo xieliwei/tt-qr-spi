@@ -47,10 +47,7 @@ module qr_encoder #(
   genvar gi;
   generate
     for (gi = 0; gi < MAX_LEN; gi = gi + 1) begin : g_ram
-      reg [7:0] mem;
-      wire gate = we_q && (len == gi);
-      always @* if (gate) mem = wr_byte;
-      assign chars[8*(MAX_LEN-1-gi) +: 8] = mem;
+      latch #(8) l_mem (.en(we_q && (len == gi)), .d(wr_byte), .q(chars[8*(MAX_LEN-1-gi) +: 8]));
     end
   endgenerate
 

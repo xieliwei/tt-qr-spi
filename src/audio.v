@@ -23,10 +23,10 @@ module audio #(
   genvar v;
   generate
     for (v = 0; v < VOICES; v = v + 1) begin : g_voice
-      reg [2:0] p_hi;
-      reg [7:0] p_lo;
-      always @* if (wr_gate[2*v]   | ~rst_n) p_hi = d[2:0];
-      always @* if (wr_gate[2*v+1] | ~rst_n) p_lo = d;
+      wire [2:0] p_hi;
+      wire [7:0] p_lo;
+      latch #(3) l_hi (.en(wr_gate[2*v]   | ~rst_n), .d(d[2:0]), .q(p_hi));
+      latch #(8) l_lo (.en(wr_gate[2*v+1] | ~rst_n), .d(d),      .q(p_lo));
       wire [10:0] period = {p_hi, p_lo};
 
       reg [10:0] cnt;

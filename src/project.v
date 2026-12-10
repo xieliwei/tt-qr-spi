@@ -79,10 +79,10 @@ module tt_um_qr_spi(
   end
 
   // Colour latches
-  reg [5:0] col_dark, col_light, col_bg;
-  always @* if (col_we[0] | ~rst_n) col_dark  = rst_q ? spi_byte[5:0] : 6'b00_00_00;
-  always @* if (col_we[1] | ~rst_n) col_light = rst_q ? spi_byte[5:0] : 6'b11_11_11;
-  always @* if (col_we[2] | ~rst_n) col_bg    = rst_q ? spi_byte[5:0] : 6'b00_01_10;
+  wire [5:0] col_dark, col_light, col_bg;
+  latch #(6) l_dark  (.en(col_we[0] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b00_00_00), .q(col_dark));
+  latch #(6) l_light (.en(col_we[1] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b11_11_11), .q(col_light));
+  latch #(6) l_bg    (.en(col_we[2] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b00_01_10), .q(col_bg));
 
   // QR
   wire [7:0] qr_k;

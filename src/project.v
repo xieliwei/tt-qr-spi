@@ -184,7 +184,7 @@ module tt_um_qr_spi(
   wire vblank = pix_y >= 10'd480;
 
   qr_encoder #(.MAX_LEN(TEXT_LEN)) enc(
-    .clk(clk), .rst_n(rst_s),
+    .clk(clk), .rst_n(rst_s), .rst_q(rst_q),
     .wr_start(cmd_valid & spi_byte[7]),
     .wr_valid(data_valid & text_mode),
     .wr_byte(spi_byte),

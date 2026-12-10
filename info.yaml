@@ -3,9 +3,9 @@ project:
   title:        "SPI QR Code Generator"      # Project title
   author:       "xieliwei"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "QR code generator (version 3, 40 bytes) with VGA output and 4-voice audio, controlled over SPI"      # One line description of what your project does
+  description:  "QR version 3 (40 bytes), VGA and 4-voice audio over SPI. 25.175 MHz is the VGA clock; slow-corner setup closes to 16.9 MHz"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     25175000       # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     25175000       # VGA pixel clock. Slow-corner STA fmax is 16.9 MHz (see docs).
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
   tiles: "1x2"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 3x4 or 4x4

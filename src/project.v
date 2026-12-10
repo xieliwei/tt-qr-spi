@@ -89,13 +89,13 @@ module tt_um_qr_spi(
     end
   end
 
-  // Colour latches. in_reset covers both sync stages so d is never spi_byte
-  // on the first cycle of reset assertion.
-  wire       in_reset = !rst_s || !rst_q;
+  // Colour latches. Enable tracks rst_s. Data stays at the reset colour
+  // until rst_q rises, so the latch closes while D is still that colour.
+  wire       rst_d = !rst_s || !rst_q;
   wire [5:0] col_dark, col_light, col_bg;
-  latch #(6) l_dark  (.en(col_we[0] | in_reset), .d(in_reset ? 6'b00_00_00 : spi_byte[5:0]), .q(col_dark));
-  latch #(6) l_light (.en(col_we[1] | in_reset), .d(in_reset ? 6'b11_11_11 : spi_byte[5:0]), .q(col_light));
-  latch #(6) l_bg    (.en(col_we[2] | in_reset), .d(in_reset ? 6'b00_01_10 : spi_byte[5:0]), .q(col_bg));
+  latch #(6) l_dark  (.en(col_we[0] | ~rst_s), .d(rst_d ? 6'b00_00_00 : spi_byte[5:0]), .q(col_dark));
+  latch #(6) l_light (.en(col_we[1] | ~rst_s), .d(rst_d ? 6'b11_11_11 : spi_byte[5:0]), .q(col_light));
+  latch #(6) l_bg    (.en(col_we[2] | ~rst_s), .d(rst_d ? 6'b00_01_10 : spi_byte[5:0]), .q(col_bg));
 
   // Module counters
   reg [5:0] qx, qy;

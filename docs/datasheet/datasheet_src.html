@@ -72,7 +72,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
 <header class="mast">
   <div class="wrap">
     <h1 class="pn">TT_QR_SPI</h1>
-    <div class="meta"><b>PRELIMINARY</b><br>Rev 0.3, December 2026<br>Author: xieliwei</div>
+    <div class="meta"><b>PRELIMINARY</b><br>Rev 0.4, December 2026<br>Author: xieliwei</div>
     <p class="sub">SPI-programmable QR code generator with VGA output and four-voice audio</p>
   </div>
 </header>
@@ -89,7 +89,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
         <li>On-chip QR code encoder: version 3 (29 × 29), error correction level L, byte mode</li>
         <li>Up to 40 bytes of text per symbol</li>
         <li>On-chip Reed–Solomon encoder, GF(2<sup>8</sup>), 15 EC codewords</li>
-        <li>640 × 480 VGA output at 60 Hz from a 25.175 MHz clock</li>
+        <li>640 × 480 VGA at 60 Hz when clk is 25.175 MHz. Setup at that clock is met at the typical and fast corners, and missed at the slow corner (16.9 MHz)</li>
         <li>12 × 12 pixel modules with 4-module quiet zone</li>
         <li>Three programmable 6-bit colours: dark modules, light modules, background</li>
         <li>Four square-wave voices, 11-bit period, @@FMIN@@ Hz to @@FMAX@@ kHz</li>
@@ -249,7 +249,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
     </tbody>
   </table>
   </div>
-  <p class="note">Post-PnR setup at 39.722 ns for GDS commit <code>48f3999</code>: met at all typical and fast corners; violated at all three slow corners (ss, 125 °C, 3.0 V). Worst WNS −14.48 ns on <code>max_ss_125C_3v00</code>, on the audio voice-to-mixer path through a gated clock. See Table 15–16. Rev 0.3 keeps one ICG on the Reed–Solomon update, moves audio onto <code>clk</code> with a tick enable, and pipelines the RS feedback; re-check STA before tapeout.</p>
+  <p class="note">Post-PnR setup at 39.722 ns, GDS run 48605374219 (commit <code>e002340</code>): met at every typical and fast corner, missed at all three slow corners (ss, 125 °C, 3.0 V). Worst slack is −19.45 ns on <code>max_ss_125C_3v00</code>, which is a 16.9 MHz clock. See Table 16. Feeding 25.175 MHz still produces 60 Hz VGA at the typical corner. It does not close timing in the slow corner.</p>
   <div class="scroll">
   <table>
     <caption><b>Table 5.</b> I/O DC characteristics, V<sub>DDIO</sub> = 4.5 V to 5.5 V, T<sub>J</sub> = −40 °C to 125 °C</caption>
@@ -292,7 +292,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       <tr><td>Audio tick rate</td><td>7 ticks per line</td><td class="n">@@TICK@@</td><td>Hz</td></tr>
       <tr><td>Voice frequency range</td><td>P = 2047 to 1</td><td class="n">@@FMIN@@ Hz to @@FMAX@@ kHz</td><td></td></tr>
       <tr><td>Sigma-delta output rate</td><td></td><td class="n">25.175</td><td>MHz</td></tr>
-      <tr><td>Core power</td><td>Typical corner, estimated</td><td class="n">11.8</td><td>mW</td></tr>
+      <tr><td>Core power</td><td>OpenROAD estimate, typical corner</td><td class="n">7.4</td><td>mW</td></tr>
     </tbody>
   </table>
   </div>
@@ -408,7 +408,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
   </div>
 
   <h3>4.5 Reset</h3>
-  <p>rst_n is synchronised with two flip-flops (rst_s, then rst_q). Hold rst_n low for at least 10 clocks with clk running. While reset is asserted through both sync stages, colour and voice period latches load their defaults, the text store loads <code>tinytapeout.com</code>, SPI shift state returns to idle, VGA counters and the pixel pipeline clear, audio voices stop, and the RS engine is marked dirty so EC is recomputed on the next vertical blank. The first frame after release shows the default text; valid EC appears from the following frame.</p>
+  <p>rst_n is synchronised with two flip-flops (rst_s, then rst_q). Hold rst_n low for at least 10 clocks with clk running. Colour, text and voice-period latches are open while rst_s is low. Their data input stays at the reset value until rst_q rises, one clock after the latch has already closed, so the stored value is the reset value and not a write. Text comes up as <code>tinytapeout.com</code>, colours as black / white / <code>000110</code>, and voice periods as 0. SPI synchronisers return to idle (SCK and CS_n high, shift register clear). VGA counters restart at zero. Audio counters clear and the mixer output goes low. The Reed–Solomon engine is marked dirty, so EC is recomputed on the next vertical blank. The pixel pipeline and the codeword bit register have no reset pin. They fill from the cleared counters within a few clocks, and the 10-clock reset covers that. The first frame after release shows the default text. Valid EC is on the following frame.</p>
 </section>
 
 <section id="regs">
@@ -448,7 +448,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
     <li>Connect uo[7:0] to a TinyVGA Pmod and a VGA monitor.</li>
     <li>Connect ui[2:0] to an SPI master, for example the RP2040 on the Tiny Tapeout demo board.</li>
     <li>Connect uio[7] to the Tiny Tapeout Audio Pmod, or to a first-order RC low-pass filter (for example 1 kΩ and 10 nF, f<sub>c</sub> ≈ 16 kHz) followed by an amplifier.</li>
-    <li>Run clk at 25.175 MHz.</li>
+    <li>Run clk at 25.175 MHz for 60 Hz VGA. Slow-corner silicon misses setup at that clock (16.9 MHz).</li>
   </ul>
   <h3>6.2 Programming examples</h3>
   <div class="code"><button type="button" data-copy="ex1">Copy</button><pre id="ex1">CS_n low, 80 68 74 74 70 73 3A 2F 2F 65 78 2E 63 6F, CS_n high
@@ -469,44 +469,45 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   <h2><span>7</span>Implementation</h2>
     <div class="scroll">
   <table>
-    <caption><b>Table 15.</b> Implementation summary, GDS commit <code>48f3999</code> (pre-Rev-0.3 RTL)</caption>
+    <caption><b>Table 15.</b> Implementation summary, GDS run 48605374219 (commit <code>e002340</code>)</caption>
     <thead><tr><th>Item</th><th class="n">Value</th></tr></thead>
     <tbody>
       <tr><td>Standard cell library</td><td class="n">gf180mcu_fd_sc_mcu7t5v0</td></tr>
       <tr><td>Top module</td><td class="n"><code>tt_um_qr_spi</code></td></tr>
       <tr><td>Tiles / die</td><td class="n">1 × 2 / 346.64 × 325.36 µm</td></tr>
       <tr><td>Core area</td><td class="n">107,931 µm²</td></tr>
-      <tr><td>Standard cells, excluding fill</td><td class="n">3,807</td></tr>
-      <tr><td>Flip-flops (dffq)</td><td class="n">335</td></tr>
-      <tr><td>Latches (latq)</td><td class="n">382</td></tr>
-      <tr><td>Integrated clock gates</td><td class="n">2 pre-change; Rev 0.3 keeps 1 (EC)</td></tr>
-      <tr><td>Cell area, excluding fill</td><td class="n">98,676 µm²</td></tr>
-      <tr><td>Instance utilisation</td><td class="n">91.4%</td></tr>
+      <tr><td>Standard cells, excluding fill</td><td class="n">3,914</td></tr>
+      <tr><td>Flip-flops</td><td class="n">335</td></tr>
+      <tr><td>Latches</td><td class="n">382</td></tr>
+      <tr><td>Integrated clock gates</td><td class="n">1 (Reed–Solomon update)</td></tr>
+      <tr><td>Cell area, excluding fill</td><td class="n">96,343 µm²</td></tr>
+      <tr><td>Instance utilisation</td><td class="n">89.3%</td></tr>
+      <tr><td>Placement density target</td><td class="n">80%</td></tr>
       <tr><td>Timing constraint</td><td class="n">39.722 ns (25.175 MHz)</td></tr>
-      <tr><td>Hold</td><td class="n">Met at all 9 corners</td></tr>
+      <tr><td>Hold</td><td class="n">Met at all 9 corners (worst +0.15 ns)</td></tr>
       <tr><td>DRC, LVS, antenna</td><td class="n">Clean</td></tr>
-      <tr><td>Core power estimate (tt)</td><td class="n">11.8 mW</td></tr>
+      <tr><td>Core power estimate (tt)</td><td class="n">7.4 mW</td></tr>
     </tbody>
   </table>
   </div>
   <div class="scroll">
   <table>
-    <caption><b>Table 16.</b> Post-PnR setup at 39.722 ns, commit <code>48f3999</code>, Actions run 48570169168</caption>
+    <caption><b>Table 16.</b> Post-PnR setup at 39.722 ns, commit <code>e002340</code>, Actions run 48605374219. f<sub>max</sub> = 1 / (39.722 ns − WNS).</caption>
     <thead><tr><th>Corner</th><th class="n">WNS, ns</th><th class="n">TNS, ns</th><th class="n">f<sub>max</sub>, MHz</th><th class="n">Setup viol.</th><th>Result</th></tr></thead>
     <tbody>
-      <tr><td>nom_tt_025C_3v30</td><td class="n">+14.71</td><td class="n">0.00</td><td class="n">39.98</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>nom_ss_125C_3v00</td><td class="n">−9.75</td><td class="n">−158.22</td><td class="n">20.21</td><td class="n">52</td><td>VIOLATED</td></tr>
-      <tr><td>nom_ff_n40C_3v60</td><td class="n">+25.31</td><td class="n">0.00</td><td class="n">69.40</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>min_tt_025C_3v30</td><td class="n">+16.72</td><td class="n">0.00</td><td class="n">43.47</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>min_ss_125C_3v00</td><td class="n">−5.79</td><td class="n">−83.84</td><td class="n">21.97</td><td class="n">38</td><td>VIOLATED</td></tr>
-      <tr><td>min_ff_n40C_3v60</td><td class="n">+26.47</td><td class="n">0.00</td><td class="n">75.46</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>max_tt_025C_3v30</td><td class="n">+12.30</td><td class="n">0.00</td><td class="n">36.47</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>max_ss_125C_3v00</td><td class="n">−14.48</td><td class="n">−289.50</td><td class="n">18.45</td><td class="n">78</td><td>VIOLATED</td></tr>
-      <tr><td>max_ff_n40C_3v60</td><td class="n">+23.88</td><td class="n">0.00</td><td class="n">63.14</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>nom_tt_025C_3v30</td><td class="n">+11.98</td><td class="n">0.00</td><td class="n">36.05</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>nom_ss_125C_3v00</td><td class="n">−15.50</td><td class="n">−22.61</td><td class="n">18.11</td><td class="n">8</td><td>VIOLATED</td></tr>
+      <tr><td>nom_ff_n40C_3v60</td><td class="n">+23.75</td><td class="n">0.00</td><td class="n">62.62</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>min_tt_025C_3v30</td><td class="n">+13.66</td><td class="n">0.00</td><td class="n">38.36</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>min_ss_125C_3v00</td><td class="n">−12.22</td><td class="n">−13.66</td><td class="n">19.25</td><td class="n">7</td><td>VIOLATED</td></tr>
+      <tr><td>min_ff_n40C_3v60</td><td class="n">+24.72</td><td class="n">0.00</td><td class="n">66.66</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>max_tt_025C_3v30</td><td class="n">+9.98</td><td class="n">0.00</td><td class="n">33.62</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>max_ss_125C_3v00</td><td class="n">−19.45</td><td class="n">−37.65</td><td class="n">16.90</td><td class="n">15</td><td>VIOLATED</td></tr>
+      <tr><td>max_ff_n40C_3v60</td><td class="n">+22.59</td><td class="n">0.00</td><td class="n">58.37</td><td class="n">0</td><td>MET</td></tr>
     </tbody>
   </table>
   </div>
-  <p>On <code>max_ss_125C_3v00</code>, the critical path is <code>synth.g_voice[0].q</code> (on gated <code>aclk</code>) through the four-voice mixer into <code>audio_out</code> on <code>clk</code> (arrival 56.6 ns, required 42.2 ns). Other failing groups are voice-counter bits on <code>aclk</code> and Reed–Solomon <code>ecr</code> updates. Tiny Tapeout CI only fails the flow on typical-corner setup. Rev 0.3 drops the audio ICG, runs audio on <code>clk</code> with a tick enable, keeps the EC ICG, and pipelines the RS feedback multiply; Table 16 remains the pre-change GDS result until a new run reports numbers.</p>
+  <p>On <code>max_ss_125C_3v00</code> the critical path is <code>enc.k[0]</code> through the codeword-bit mux into the bit register. Arrival is 62.26 ns, required time is 42.80 ns. Slew repair sits on that net; the next path in the same corner is −2.61 ns. Audio now runs on <code>clk</code> with a tick enable, so the old gated-clock mixer path is gone. The Reed–Solomon register still uses one clock gate and updates every eighth message bit. Tiny Tapeout does not fail GDS on slow-corner setup. Typical-corner setup is met. A 25.175 MHz VGA clock is the functional spec, and it is not a slow-corner timing spec.</p>
 </section>
 
 <section id="rev">
@@ -514,14 +515,15 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   <table>
     <thead><tr><th>Revision</th><th>Date</th><th>Changes</th></tr></thead>
     <tbody>
-      <tr><td>0.3</td><td>December 2026</td><td>STA table from GDS artifacts; drop audio ICG; pipeline RS feedback; sync reset on pipeline/SPI/audio/RS; latch reset covers both sync stages</td></tr>
+      <tr><td>0.4</td><td>December 2026</td><td>STA from run 48605374219. Latch enable closes while reset data is still stable. Slow-corner clock rated at 16.9 MHz. Pixel pipeline is not reset; it refills from the counters</td></tr>
+      <tr><td>0.3</td><td>December 2026</td><td>STA table from an earlier GDS; audio moved onto clk; one EC clock gate kept</td></tr>
       <tr><td>0.2</td><td>December 2026</td><td>QR version 3 with 40-byte capacity, four voices, 1 × 2 tiles, 25.175 MHz clock, figures from the GDS flow</td></tr>
       <tr><td>0.1</td><td>December 2026</td><td>Preliminary release, pre-silicon</td></tr>
     </tbody>
   </table>
 </section>
 </main>
-<footer><div class="wrap">TT_QR_SPI preliminary datasheet, Rev 0.3. Specifications are based on RTL and gate-level simulation and the GDS flow, and may change.</div></footer>
+<footer><div class="wrap">TT_QR_SPI preliminary datasheet, Rev 0.4. Numbers are from RTL, gate-level simulation and GDS run 48605374219, and may change.</div></footer>
 <script>
 {
   for (const b of document.querySelectorAll('[data-copy]')) {

@@ -24,9 +24,9 @@ module qr_encoder #(
   localparam ECBITS  = 8 * N_EC;
 
   // Text RAM (latches). Reset loads DEFAULT_TEXT.
-  // in_reset stays high for both registered reset stages so latch data is the
-  // idle value on every cycle of the reset pulse, not spi data for one beat.
-  wire in_reset = !rst_n || !rst_q;
+  // Data stays at the reset pattern until rst_q rises. Enable uses rst_n only,
+  // so the latch closes on the earlier edge while D is still the reset value.
+  wire       rst_d = !rst_n || !rst_q;
   reg  [5:0] len;
   reg        we_q, inc_q;
 
@@ -45,8 +45,8 @@ module qr_encoder #(
 
   localparam [TBITS-1:0] DEFAULT_FLAT = {DEFAULT_TEXT, {(TBITS-120){1'b0}}};
 
-  wire [7:0]       wd0 = in_reset ? 8'h00 : wr_byte;
-  wire [7:0]       wd1 = in_reset ? 8'hFF : wr_byte;
+  wire [7:0]       wd0 = rst_d ? 8'h00 : wr_byte;
+  wire [7:0]       wd1 = rst_d ? 8'hFF : wr_byte;
   wire [TBITS-1:0] chars;
   genvar gi, bi;
   generate
@@ -56,7 +56,7 @@ module qr_encoder #(
       for (bi = 0; bi < 8; bi = bi + 1) begin : g_d
         assign d[bi] = RV[bi] ? wd1[bi] : wd0[bi];
       end
-      latch #(8) l_mem (.en((we_q && (len == gi)) || in_reset), .d(d), .q(chars[8*(MAX_LEN-1-gi) +: 8]));
+      latch #(8) l_mem (.en((we_q && (len == gi)) || !rst_n), .d(d), .q(chars[8*(MAX_LEN-1-gi) +: 8]));
     end
   endgenerate
 

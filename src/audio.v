@@ -15,10 +15,10 @@ module audio #(
     input  wire [7:0]          wr_data,
     output reg                 out
 );
-  // in_reset covers both sync stages so period latches never sample wr_data
-  // during the first cycle of reset assertion.
-  wire       in_reset = !rst_n || !rst_q;
-  wire [7:0] d        = in_reset ? 8'h00 : wr_data;
+  // Data stays 0 until rst_q rises. Enable uses rst_n only, so the latch
+  // closes while D is still 0.
+  wire       rst_d = !rst_n || !rst_q;
+  wire [7:0] d     = rst_d ? 8'h00 : wr_data;
 
   wire [VOICES-1:0] sq;
 
@@ -27,8 +27,8 @@ module audio #(
     for (v = 0; v < VOICES; v = v + 1) begin : g_voice
       wire [2:0] p_hi;
       wire [7:0] p_lo;
-      latch #(3) l_hi (.en(wr_gate[2*v]   | in_reset), .d(d[2:0]), .q(p_hi));
-      latch #(8) l_lo (.en(wr_gate[2*v+1] | in_reset), .d(d),      .q(p_lo));
+      latch #(3) l_hi (.en(wr_gate[2*v]   | ~rst_n), .d(d[2:0]), .q(p_hi));
+      latch #(8) l_lo (.en(wr_gate[2*v+1] | ~rst_n), .d(d),      .q(p_lo));
       wire [10:0] period = {p_hi, p_lo};
 
       reg [10:0] cnt;

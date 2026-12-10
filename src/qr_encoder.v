@@ -79,7 +79,7 @@ module qr_encoder #(
   reg        j;
   reg        dirty, ec_valid, need_fill, held_valid;
   reg [4:0]  brow, held_row;
-  reg [28:0] row_fill, row_disp, row_hold;
+  reg [28:0] row_fill, row_disp;
   reg [ECBITS-1:0] ecr;
 
   wire [9:0] k         = (state == S_RS) ? rk : fk;
@@ -94,12 +94,11 @@ module qr_encoder #(
   wire [4:0] wc  = right - {4'b0, j};
   wire [4:0] wr  = up ? (5'd28 - vert) : vert;
 
-  wire pat_func, pat_dark, pat_mask;
+  wire pat_func;
   qr_render pat (
       .r(wr), .c(wc),
-      .is_func(pat_func), .func_dark(pat_dark), .mask(pat_mask)
+      .is_func(pat_func), .func_dark(), .mask()
   );
-  wire _pat_unused = pat_dark ^ pat_mask;
 
   wire fill_take = (state == S_FILL) && !pat_func;
   wire take      = rs_take || fill_take;
@@ -173,22 +172,15 @@ module qr_encoder #(
   wire [4:0] show_r  = show_r6[4:0];
   wire grab = (pix_x == 10'd0) && (sy == 4'd0) && (qy >= 6'd4) && (qy < 6'd33)
               && held_valid && (held_row == show_r);
-  wire sym_col     = (qx >= 6'd4) && (qx < 6'd33);
-  wire shift_col   = sym_col && (sx == 4'd11);
-  wire line_reload = (pix_x == 10'd0) && (sy != 4'd0) && (qy >= 6'd4) && (qy < 6'd33);
+  wire sym_col   = (qx >= 6'd4) && (qx < 6'd33);
+  wire shift_col = sym_col && (sx == 4'd11);
 
+  // 29 symbol columns per scanline. A circular shift of 29 puts column 0
+  // back at the output, so the next scanline of this module row repeats.
   always @(posedge clk) begin
-    if (!rst_n) begin
-      row_disp <= 29'd0;
-      row_hold <= 29'd0;
-    end else if (grab) begin
-      row_disp <= row_fill;
-      row_hold <= row_fill;
-    end else if (line_reload) begin
-      row_disp <= row_hold;
-    end else if (shift_col) begin
-      row_disp <= {1'b0, row_disp[28:1]};
-    end
+    if (!rst_n) row_disp <= 29'd0;
+    else if (grab) row_disp <= row_fill;
+    else if (shift_col) row_disp <= {row_disp[0], row_disp[28:1]};
   end
   assign sym_bit = row_disp[0];
 

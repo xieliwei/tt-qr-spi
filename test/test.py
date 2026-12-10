@@ -59,7 +59,7 @@ class Tb:
         dut.rst_n.value = 0
         await ClockCycles(dut.clk, 10)
         dut.rst_n.value = 1
-        await ClockCycles(dut.clk, 3)
+        await ClockCycles(dut.clk, 4)
         self.cycle = 0
 
     def _pins(self, cs_n, sck, mosi):

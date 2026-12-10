@@ -32,13 +32,20 @@ module tt_um_qr_spi(
   localparam [9:0] QY0 = 10'd18;   // quiet zone top edge
   localparam [5:0] QN  = 6'd37;
 
+  // Reset, registered once
+  reg rst_s, rst_q;
+  always @(posedge clk) begin
+    rst_s <= rst_n;
+    rst_q <= rst_s;
+  end
+
   // VGA timing
   wire hsync, vsync, video_active;
   wire [9:0] pix_x, pix_y;
 
   hvsync_generator hvsync_gen(
     .clk(clk),
-    .reset(~rst_n),
+    .reset(~rst_s),
     .hsync(hsync),
     .vsync(vsync),
     .display_on(video_active),
@@ -51,7 +58,7 @@ module tt_um_qr_spi(
   wire [7:0] spi_byte;
 
   spi_slave spi(
-    .clk(clk), .rst_n(rst_n),
+    .clk(clk), .rst_n(rst_s),
     .cs_n(ui_in[0]), .sck(ui_in[1]), .mosi(ui_in[2]),
     .byte_valid(spi_valid), .byte_out(spi_byte), .first(spi_first), .cs_rise(spi_end)
   );
@@ -61,17 +68,15 @@ module tt_um_qr_spi(
   reg  [3:0]          addr;
   reg  [2:0]          col_we;
   reg  [2*VOICES-1:0] aud_we;
-  reg                 rst_q;
   wire [15:0]         addr_1h = 16'd1 << addr;
 
   wire cmd_valid  = spi_valid & spi_first;
   wire data_valid = spi_valid & ~spi_first;
 
   always @(posedge clk) begin
-    rst_q  <= rst_n;
     col_we <= 3'b000;
     aud_we <= {(2*VOICES){1'b0}};
-    if (!rst_n) begin
+    if (!rst_s) begin
       text_mode <= 1'b0;
       addr      <= 4'd0;
     end else if (cmd_valid) begin
@@ -86,9 +91,9 @@ module tt_um_qr_spi(
 
   // Colour latches
   wire [5:0] col_dark, col_light, col_bg;
-  latch #(6) l_dark  (.en(col_we[0] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b00_00_00), .q(col_dark));
-  latch #(6) l_light (.en(col_we[1] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b11_11_11), .q(col_light));
-  latch #(6) l_bg    (.en(col_we[2] | ~rst_n), .d(rst_q ? spi_byte[5:0] : 6'b00_01_10), .q(col_bg));
+  latch #(6) l_dark  (.en(col_we[0] | ~rst_s), .d(rst_q ? spi_byte[5:0] : 6'b00_00_00), .q(col_dark));
+  latch #(6) l_light (.en(col_we[1] | ~rst_s), .d(rst_q ? spi_byte[5:0] : 6'b11_11_11), .q(col_light));
+  latch #(6) l_bg    (.en(col_we[2] | ~rst_s), .d(rst_q ? spi_byte[5:0] : 6'b00_01_10), .q(col_bg));
 
   // Module counters
   reg [5:0] qx, qy;
@@ -96,7 +101,7 @@ module tt_um_qr_spi(
   reg       hact, vact;
 
   always @(posedge clk) begin
-    if (!rst_n) begin
+    if (!rst_s) begin
       hact <= 1'b0;
       vact <= 1'b0;
       qx   <= 6'd0;
@@ -165,7 +170,7 @@ module tt_um_qr_spi(
   wire vblank = pix_y >= 10'd480;
 
   qr_encoder #(.MAX_LEN(TEXT_LEN)) enc(
-    .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
+    .clk(clk), .rst_n(rst_s), .rst_q(rst_q),
     .wr_start(cmd_valid & spi_byte[7]),
     .wr_valid(data_valid & text_mode),
     .wr_byte(spi_byte),
@@ -204,7 +209,7 @@ module tt_um_qr_spi(
   wire audio_out;
 
   audio #(.VOICES(VOICES)) synth(
-    .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
+    .clk(clk), .rst_n(rst_s), .rst_q(rst_q),
     .tick(pix_x[6:0] == 7'd0),
     .wr_gate(aud_we), .wr_data(spi_byte),
     .out(audio_out)

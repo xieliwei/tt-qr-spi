@@ -1,7 +1,7 @@
 `default_nettype none
 
 // QR version 3-L, byte mode. Text store and Reed-Solomon encoder.
-// rd_bit is bit rd_k (0..566, MSB first) of the codeword stream.
+// rd_bit is bit rd_k (0..566, MSB first) of the codeword stream, two clocks later.
 // EC codewords are computed during vblank after commit.
 module qr_encoder #(
     parameter            MAX_LEN      = 53,
@@ -61,7 +61,8 @@ module qr_encoder #(
   reg  [ECBITS-1:0] ecr;
   reg               busy;
   reg  [8:0]        ek;
-  wire [9:0]        k = busy ? {1'b0, ek} : rd_k;
+  reg  [9:0]        k;
+  always @(posedge clk) k <= busy ? {1'b0, ek} : rd_k;
 
   wire [9:0] kk        = k - 10'd12;
   wire [9:0] end_chars = {1'b0, len, 3'b000} + 10'd12;
@@ -83,7 +84,9 @@ module qr_encoder #(
     else if (k < end_chars + 10'd4)  bit_v = 1'b0;               // terminator
     else                             bit_v = pad[pad_idx];
   end
-  assign rd_bit = bit_v;
+  reg bit_q;
+  always @(posedge clk) bit_q <= bit_v;
+  assign rd_bit = bit_q;
 
   // Reed-Solomon, GF(256) poly 0x11D
   function [7:0] gmul(input [7:0] a, input [7:0] b);
@@ -103,7 +106,8 @@ module qr_encoder #(
   localparam [ECBITS-1:0] GEN = 120'h1d_c4_6f_a3_70_4a_0a_69_69_8b_84_97_20_86_1a;
 
   reg  [7:0]        sh;
-  reg               dirty, step_q;
+  reg               dirty;
+  reg  [2:0]        step_q;
   wire [7:0]        fb       = sh ^ ecr[ECBITS-1 -: 8];
   wire [ECBITS-1:0] ec_shift = {ecr[ECBITS-9:0], 8'h00};
   wire [ECBITS-1:0] ec_next;
@@ -113,24 +117,24 @@ module qr_encoder #(
     end
   endgenerate
 
-  wire go = !busy && dirty && vblank;
+  wire go = !busy && dirty && vblank && (step_q == 3'd0);
 
   wire ec_clk;
   wire ec_clr = go || !rst_n;
-  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q), .gclk(ec_clk));
+  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[2]), .gclk(ec_clk));
   always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
 
-  always @(posedge clk) sh <= {sh[6:0], bit_v};
+  always @(posedge clk) sh <= {sh[6:0], bit_q};
 
   always @(posedge clk) begin
     if (!rst_n) begin
       busy   <= 1'b0;
       dirty  <= 1'b1;
       ek     <= 9'd0;
-      step_q <= 1'b0;
+      step_q <= 3'd0;
     end else begin
       dirty  <= commit | (dirty & ~go);
-      step_q <= busy && (ek[2:0] == 3'd7);
+      step_q <= {step_q[1:0], busy && (ek[2:0] == 3'd7)};
       if (go) begin
         busy <= 1'b1;
         ek   <= 9'd0;

@@ -142,30 +142,39 @@ module tt_um_qr_spi(
 
   wire [5:0] mc = qx - 6'd4;
   wire [5:0] mr = qy - 6'd4;
-  wire       in_sym = hact && vact && (mc < 6'd29) && (mr < 6'd29);
 
-  // QR
+  // Pixel pipeline
+  // A: module position and zone flags
+  reg [4:0] a_c, a_r;
+  reg       a_act, a_sym, a_quiet;
+  always @(posedge clk) begin
+    a_c     <= mc[4:0];
+    a_r     <= mr[4:0];
+    a_act   <= video_active;
+    a_sym   <= hact && vact && (mc < 6'd29) && (mr < 6'd29);
+    a_quiet <= hact && vact;
+  end
+
+  // B: module decode (the encoder registers the bit index)
   wire       r_func, r_fdark, r_mask;
   wire [9:0] r_k;
 
   qr_render render(
-    .r(mr[4:0]), .c(mc[4:0]),
+    .r(a_r), .c(a_c),
     .is_func(r_func), .func_dark(r_fdark), .k(r_k), .mask(r_mask)
   );
 
-  // Pipeline stage 1
-  reg       p_act, p_sym, p_quiet, p_func, p_fdark, p_mask;
-  reg [9:0] p_k;
+  reg b_act, b_sym, b_quiet, b_func, b_fdark, b_mask;
   always @(posedge clk) begin
-    p_act   <= video_active;
-    p_sym   <= in_sym;
-    p_quiet <= hact && vact;
-    p_func  <= r_func;
-    p_fdark <= r_fdark;
-    p_mask  <= r_mask;
-    p_k     <= r_k;
+    b_act   <= a_act;
+    b_sym   <= a_sym;
+    b_quiet <= a_quiet;
+    b_func  <= r_func;
+    b_fdark <= r_fdark;
+    b_mask  <= r_mask;
   end
 
+  // C: codeword bit read (registered in the encoder)
   wire qr_bit;
   wire vblank = pix_y >= 10'd480;
 
@@ -176,27 +185,39 @@ module tt_um_qr_spi(
     .wr_byte(spi_byte),
     .commit(spi_end & text_mode),
     .vblank(vblank),
-    .rd_k(p_k),
+    .rd_k(r_k),
     .rd_bit(qr_bit)
   );
 
-  // Pipeline stage 2
-  wire dark = p_func ? p_fdark : (qr_bit ^ p_mask);
+  reg c_act, c_sym, c_quiet, c_func, c_fdark, c_mask;
+  always @(posedge clk) begin
+    c_act   <= b_act;
+    c_sym   <= b_sym;
+    c_quiet <= b_quiet;
+    c_func  <= b_func;
+    c_fdark <= b_fdark;
+    c_mask  <= b_mask;
+  end
+
+  // D: colour
+  wire dark = c_func ? c_fdark : (qr_bit ^ c_mask);
 
   reg [5:0] rgb;
   always @(posedge clk) begin
-    if (!p_act)              rgb <= 6'd0;
-    else if (p_sym && dark)  rgb <= col_dark;
-    else if (p_quiet)        rgb <= col_light;
+    if (!c_act)              rgb <= 6'd0;
+    else if (c_sym && dark)  rgb <= col_dark;
+    else if (c_quiet)        rgb <= col_light;
     else                     rgb <= col_bg;
   end
 
   // Syncs delayed to match the pixel pipeline
-  reg hsync_q, vsync_q;
+  reg [2:0] hsync_d, vsync_d;
   always @(posedge clk) begin
-    hsync_q <= hsync;
-    vsync_q <= vsync;
+    hsync_d <= {hsync_d[1:0], hsync};
+    vsync_d <= {vsync_d[1:0], vsync};
   end
+  wire hsync_q = hsync_d[2];
+  wire vsync_q = vsync_d[2];
 
   wire [1:0] R = rgb[5:4];
   wire [1:0] G = rgb[3:2];

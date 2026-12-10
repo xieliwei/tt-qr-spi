@@ -22,7 +22,6 @@ project:
     - "spi_slave.v"
     - "qr_encoder.v"
     - "qr_render.v"
-    - "clock_gate.v"
     - "audio.v"
     - "latch.v"
 

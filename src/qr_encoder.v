@@ -24,6 +24,9 @@ module qr_encoder #(
   localparam ECBITS  = 8 * N_EC;
 
   // Text RAM (latches). Reset loads DEFAULT_TEXT.
+  // in_reset stays high for both registered reset stages so latch data is the
+  // idle value on every cycle of the reset pulse, not spi data for one beat.
+  wire in_reset = !rst_n || !rst_q;
   reg  [5:0] len;
   reg        we_q, inc_q;
 
@@ -42,8 +45,8 @@ module qr_encoder #(
 
   localparam [TBITS-1:0] DEFAULT_FLAT = {DEFAULT_TEXT, {(TBITS-120){1'b0}}};
 
-  wire [7:0]       wd0 = wr_byte & {8{rst_q}};   // reset value 0
-  wire [7:0]       wd1 = wr_byte | {8{~rst_q}};  // reset value 1
+  wire [7:0]       wd0 = in_reset ? 8'h00 : wr_byte;  // reset value 0
+  wire [7:0]       wd1 = in_reset ? 8'hFF : wr_byte;  // reset value 1
   wire [TBITS-1:0] chars;
   genvar gi, bi;
   generate
@@ -53,7 +56,7 @@ module qr_encoder #(
       for (bi = 0; bi < 8; bi = bi + 1) begin : g_d
         assign d[bi] = RV[bi] ? wd1[bi] : wd0[bi];
       end
-      latch #(8) l_mem (.en((we_q && (len == gi)) || !rst_n), .d(d), .q(chars[8*(MAX_LEN-1-gi) +: 8]));
+      latch #(8) l_mem (.en((we_q && (len == gi)) || in_reset), .d(d), .q(chars[8*(MAX_LEN-1-gi) +: 8]));
     end
   endgenerate
 
@@ -62,7 +65,10 @@ module qr_encoder #(
   reg               busy;
   reg  [8:0]        ek;
   reg  [9:0]        k;
-  always @(posedge clk) k <= busy ? {1'b0, ek} : rd_k;
+  always @(posedge clk) begin
+    if (!rst_n) k <= 10'd0;
+    else        k <= busy ? {1'b0, ek} : rd_k;
+  end
 
   wire [9:0] kk        = k - 10'd12;
   wire [9:0] end_chars = {1'b0, len, 3'b000} + 10'd12;
@@ -85,7 +91,10 @@ module qr_encoder #(
     else                             bit_v = pad[pad_idx];
   end
   reg bit_q;
-  always @(posedge clk) bit_q <= bit_v;
+  always @(posedge clk) begin
+    if (!rst_n) bit_q <= 1'b0;
+    else        bit_q <= bit_v;
+  end
   assign rd_bit = bit_q;
 
   // Reed-Solomon, GF(256) poly 0x11D
@@ -106,35 +115,46 @@ module qr_encoder #(
   localparam [ECBITS-1:0] GEN = 120'h1d_c4_6f_a3_70_4a_0a_69_69_8b_84_97_20_86_1a;
 
   reg  [7:0]        sh;
+  reg  [7:0]        fb_q;
   reg               dirty;
-  reg  [2:0]        step_q;
+  reg  [3:0]        step_q;
   wire [7:0]        fb       = sh ^ ecr[ECBITS-1 -: 8];
   wire [ECBITS-1:0] ec_shift = {ecr[ECBITS-9:0], 8'h00};
   wire [ECBITS-1:0] ec_next;
   generate
     for (gi = 0; gi < N_EC; gi = gi + 1) begin : g_rs
-      assign ec_next[8*gi +: 8] = ec_shift[8*gi +: 8] ^ gmul(fb, GEN[8*gi +: 8]);
+      assign ec_next[8*gi +: 8] = ec_shift[8*gi +: 8] ^ gmul(fb_q, GEN[8*gi +: 8]);
     end
   endgenerate
 
-  wire go = !busy && dirty && vblank && (step_q == 3'd0);
+  wire go = !busy && dirty && vblank && (step_q == 4'd0);
 
-  wire ec_clk;
+  // Two-stage EC update: capture feedback, then apply the 15-byte GF mul.
+  // Avoids a single-cycle path through both the feedback XOR and all gmuls.
   wire ec_clr = go || !rst_n;
-  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[2]), .gclk(ec_clk));
-  always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
+  always @(posedge clk) begin
+    if (ec_clr)          fb_q <= 8'd0;
+    else if (step_q[2])  fb_q <= fb;
+  end
+  always @(posedge clk) begin
+    if (ec_clr)          ecr <= {ECBITS{1'b0}};
+    else if (step_q[3])  ecr <= ec_next;
+  end
 
-  always @(posedge clk) sh <= {sh[6:0], bit_q};
+  always @(posedge clk) begin
+    if (!rst_n) sh <= 8'd0;
+    else        sh <= {sh[6:0], bit_q};
+  end
 
   always @(posedge clk) begin
     if (!rst_n) begin
       busy   <= 1'b0;
       dirty  <= 1'b1;
       ek     <= 9'd0;
-      step_q <= 3'd0;
+      step_q <= 4'd0;
     end else begin
       dirty  <= commit | (dirty & ~go);
-      step_q <= {step_q[1:0], busy && (ek[2:0] == 3'd7)};
+      step_q <= {step_q[2:0], busy && (ek[2:0] == 3'd7)};
       if (go) begin
         busy <= 1'b1;
         ek   <= 9'd0;

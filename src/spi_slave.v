@@ -17,9 +17,15 @@ module spi_slave (
   reg [1:0] mosi_s;
 
   always @(posedge clk) begin
-    sck_s  <= {sck_s[1:0], sck};
-    cs_s   <= {cs_s[1:0], cs_n};
-    mosi_s <= {mosi_s[0], mosi};
+    if (!rst_n) begin
+      sck_s  <= 3'b111;
+      cs_s   <= 3'b111;
+      mosi_s <= 2'b00;
+    end else begin
+      sck_s  <= {sck_s[1:0], sck};
+      cs_s   <= {cs_s[1:0], cs_n};
+      mosi_s <= {mosi_s[0], mosi};
+    end
   end
 
   wire sck_rise = sck_s[2:1] == 2'b01;
@@ -36,6 +42,8 @@ module spi_slave (
     if (!rst_n || !active) begin
       bitcnt        <= 3'd0;
       first_pending <= 1'b1;
+      first         <= 1'b0;
+      shreg         <= 8'd0;
     end else if (sck_rise) begin
       shreg  <= {shreg[6:0], mosi_s[1]};
       bitcnt <= bitcnt + 3'd1;

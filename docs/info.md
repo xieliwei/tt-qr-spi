@@ -9,11 +9,14 @@ The characters are stored in a latch RAM. Mode, length, terminator and pad bits 
 generated on read. The 15 Reed-Solomon EC codewords are computed during vertical
 blanking after each text write, so a new code is shown from the next frame.
 
-After reset the display shows `tinytapeout.com`.
+After reset the display shows `tinytapeout.com`. Hold `rst_n` low for at least
+10 clocks with `clk` running; every register and latch returns to a defined idle
+state (default text, default colours, voices off, VGA sync idle).
 
 Four square-wave voices are mixed and output on `uio[7]` as a 1-bit sigma-delta
-stream. Voice frequency is `f = 220281 / (2 * (P + 1))` Hz for an 11-bit period
-register P; P = 0 turns the voice off.
+stream. Voice frequency is `f = 7 * f_clk / (1600 * (P + 1))` Hz for an 11-bit
+period register P (`≈ 220281 / (2 * (P + 1))` at 25.175 MHz); P = 0 turns the
+voice off.
 
 ## SPI protocol
 

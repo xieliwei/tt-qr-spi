@@ -2,6 +2,8 @@
 
 // Square-wave synth. VOICES > 1: voices mixed by a first-order sigma-delta.
 // Voice frequency: f = 7 * f_clk / (1600 * (P + 1)), P = 0 is off.
+// Counters advance on tick (clock enable), not a gated clock, so reset is
+// visible every cycle and the mixer path stays in the clk domain.
 module audio #(
     parameter VOICES = 2
 ) (
@@ -13,10 +15,10 @@ module audio #(
     input  wire [7:0]          wr_data,
     output reg                 out
 );
-  wire [7:0] d = wr_data & {8{rst_q}};
-
-  wire aclk;
-  clock_gate tick_cg (.clk(clk), .en(tick), .gclk(aclk));
+  // in_reset covers both sync stages so period latches never sample wr_data
+  // during the first cycle of reset assertion.
+  wire       in_reset = !rst_n || !rst_q;
+  wire [7:0] d        = in_reset ? 8'h00 : wr_data;
 
   wire [VOICES-1:0] sq;
 
@@ -25,21 +27,26 @@ module audio #(
     for (v = 0; v < VOICES; v = v + 1) begin : g_voice
       wire [2:0] p_hi;
       wire [7:0] p_lo;
-      latch #(3) l_hi (.en(wr_gate[2*v]   | ~rst_n), .d(d[2:0]), .q(p_hi));
-      latch #(8) l_lo (.en(wr_gate[2*v+1] | ~rst_n), .d(d),      .q(p_lo));
+      latch #(3) l_hi (.en(wr_gate[2*v]   | in_reset), .d(d[2:0]), .q(p_hi));
+      latch #(8) l_lo (.en(wr_gate[2*v+1] | in_reset), .d(d),      .q(p_lo));
       wire [10:0] period = {p_hi, p_lo};
 
       reg [10:0] cnt;
       reg        q;
-      always @(posedge aclk) begin
-        if (!rst_n || period == 11'd0) begin
+      always @(posedge clk) begin
+        if (!rst_n) begin
           cnt <= 11'd0;
           q   <= 1'b0;
-        end else if (cnt == 11'd0) begin
-          cnt <= period;
-          q   <= ~q;
-        end else begin
-          cnt <= cnt - 11'd1;
+        end else if (tick) begin
+          if (period == 11'd0) begin
+            cnt <= 11'd0;
+            q   <= 1'b0;
+          end else if (cnt == 11'd0) begin
+            cnt <= period;
+            q   <= ~q;
+          end else begin
+            cnt <= cnt - 11'd1;
+          end
         end
       end
       assign sq[v] = q;
@@ -48,7 +55,10 @@ module audio #(
 
   generate
     if (VOICES == 1) begin : g_direct
-      always @(posedge clk) out <= rst_n & sq[0];
+      always @(posedge clk) begin
+        if (!rst_n) out <= 1'b0;
+        else        out <= sq[0];
+      end
     end else begin : g_mix
       localparam AW = $clog2(VOICES + 1) + 1;
       integer i;

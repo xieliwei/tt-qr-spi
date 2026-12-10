@@ -90,7 +90,7 @@ module tt_um_qr_spi(
   end
 
   // Colour latches. in_reset covers both sync stages so d is never spi_byte
-  // during the first cycle of reset assertion.
+  // on the first cycle of reset assertion.
   wire       in_reset = !rst_s || !rst_q;
   wire [5:0] col_dark, col_light, col_bg;
   latch #(6) l_dark  (.en(col_we[0] | in_reset), .d(in_reset ? 6'b00_00_00 : spi_byte[5:0]), .q(col_dark));
@@ -145,7 +145,7 @@ module tt_um_qr_spi(
   wire [5:0] mc = qx - 6'd4;
   wire [5:0] mr = qy - 6'd4;
 
-  // Pixel pipeline (fills from counters within a few clocks after reset)
+  // Pixel pipeline
   // A: module position and zone flags
   reg [4:0] a_c, a_r;
   reg       a_act, a_sym, a_quiet;

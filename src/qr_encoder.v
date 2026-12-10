@@ -45,8 +45,8 @@ module qr_encoder #(
 
   localparam [TBITS-1:0] DEFAULT_FLAT = {DEFAULT_TEXT, {(TBITS-120){1'b0}}};
 
-  wire [7:0]       wd0 = in_reset ? 8'h00 : wr_byte;  // reset value 0
-  wire [7:0]       wd1 = in_reset ? 8'hFF : wr_byte;  // reset value 1
+  wire [7:0]       wd0 = in_reset ? 8'h00 : wr_byte;
+  wire [7:0]       wd1 = in_reset ? 8'hFF : wr_byte;
   wire [TBITS-1:0] chars;
   genvar gi, bi;
   generate
@@ -109,29 +109,22 @@ module qr_encoder #(
   localparam [ECBITS-1:0] GEN = 120'h1d_c4_6f_a3_70_4a_0a_69_69_8b_84_97_20_86_1a;
 
   reg  [7:0]        sh;
-  reg  [7:0]        fb_q;
   reg               dirty;
-  reg  [3:0]        step_q;
+  reg  [2:0]        step_q;
   wire [7:0]        fb       = sh ^ ecr[ECBITS-1 -: 8];
   wire [ECBITS-1:0] ec_shift = {ecr[ECBITS-9:0], 8'h00};
   wire [ECBITS-1:0] ec_next;
   generate
     for (gi = 0; gi < N_EC; gi = gi + 1) begin : g_rs
-      assign ec_next[8*gi +: 8] = ec_shift[8*gi +: 8] ^ gmul(fb_q, GEN[8*gi +: 8]);
+      assign ec_next[8*gi +: 8] = ec_shift[8*gi +: 8] ^ gmul(fb, GEN[8*gi +: 8]);
     end
   endgenerate
 
-  wire go = !busy && dirty && vblank && (step_q == 4'd0);
+  wire go = !busy && dirty && vblank && (step_q == 3'd0);
 
-  // Two-stage EC update: capture feedback on clk, then apply the 15-byte GF
-  // mul on a gated clock so the heavy cone is not retimed every cycle.
-  wire ec_clr = go || !rst_n;
-  always @(posedge clk) begin
-    if (ec_clr)          fb_q <= 8'd0;
-    else if (step_q[2])  fb_q <= fb;
-  end
   wire ec_clk;
-  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[3]), .gclk(ec_clk));
+  wire ec_clr = go || !rst_n;
+  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[2]), .gclk(ec_clk));
   always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
 
   always @(posedge clk) sh <= {sh[6:0], bit_q};
@@ -141,10 +134,10 @@ module qr_encoder #(
       busy   <= 1'b0;
       dirty  <= 1'b1;
       ek     <= 9'd0;
-      step_q <= 4'd0;
+      step_q <= 3'd0;
     end else begin
       dirty  <= commit | (dirty & ~go);
-      step_q <= {step_q[2:0], busy && (ek[2:0] == 3'd7)};
+      step_q <= {step_q[1:0], busy && (ek[2:0] == 3'd7)};
       if (go) begin
         busy <= 1'b1;
         ek   <= 9'd0;

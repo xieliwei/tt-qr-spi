@@ -4,7 +4,7 @@
 
 Tiny Tapeout project (GF180MCU, 1x1 tile). Text sent over SPI is encoded on chip as a
 version 1 QR code and displayed over VGA (TinyVGA Pmod), with programmable colours and
-a two-voice square-wave synth on `uio[7]`.
+a square-wave tone generator on `uio[7]`.
 
 - [Project documentation](docs/info.md)
 

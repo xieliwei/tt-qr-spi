@@ -7,7 +7,7 @@
  * SPI mode 0: ui_in[0] CS_n, ui_in[1] SCK, ui_in[2] MOSI
  * First byte after CS_n falls is the command:
  *   0x00-0x02  colours, auto-increment: dark, light, background (RRGGBB)
- *   0x08-      voice periods, auto-increment: 0x08+2v P[10:8], 0x09+2v P[7:0]
+ *   0x08-0x09  voice period, auto-increment: P[10:8], P[7:0]
  *   0x80       text, up to 17 bytes
  */
 
@@ -24,7 +24,7 @@ module tt_um_qr_spi(
   input  wire       rst_n     // reset_n - low to reset
 );
 
-  localparam VOICES = 2;
+  localparam VOICES = 1;
 
   // VGA timing
   wire hsync, vsync, video_active;

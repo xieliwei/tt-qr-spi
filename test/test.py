@@ -27,7 +27,7 @@ QR_X0, QR_Y0, MODULE = 160, 80, 16
 
 CLK_HZ = 25_000_000
 TICK_HZ = CLK_HZ * 7 / 800
-VOICES = 2
+VOICES = 1
 
 # uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]}
 PALETTE = [bytes(3)] * 256
@@ -188,7 +188,7 @@ async def test_audio(dut):
         assert tb.audio() == 0
         await ClockCycles(dut.clk, 1)
 
-    for v, p in enumerate([10, 25]):
+    for v, p in enumerate([10, 25][:VOICES]):
         regs = [0, 0] * VOICES
         regs[2 * v:2 * v + 2] = [p >> 8, p & 0xFF]
         await tb.spi(bytes([0x08] + regs))
@@ -198,16 +198,17 @@ async def test_audio(dut):
         dut._log.info(f"voice {v}: P={p} {f:.1f} Hz, expected {f_want:.1f} Hz")
         assert abs(f / f_want - 1) < 0.01
 
-    await tb.spi(bytes([0x08, 0, 10, 0, 25]))
-    n = 200_000
-    ones = 0
-    for _ in range(n):
-        ones += tb.audio()
-        await ClockCycles(dut.clk, 1)
-    dut._log.info(f"mix density {ones / n:.4f}")
-    assert abs(ones / n - 0.5) < 0.02
+    if VOICES == 2:
+        await tb.spi(bytes([0x08, 0, 10, 0, 25]))
+        n = 200_000
+        ones = 0
+        for _ in range(n):
+            ones += tb.audio()
+            await ClockCycles(dut.clk, 1)
+        dut._log.info(f"mix density {ones / n:.4f}")
+        assert abs(ones / n - 0.5) < 0.02
 
-    await tb.spi(bytes([0x08, 0, 0, 0, 0]))
+    await tb.spi(bytes([0x08] + [0, 0] * VOICES))
     await tb.tick(2000)
     for _ in range(20_000):
         assert tb.audio() == 0

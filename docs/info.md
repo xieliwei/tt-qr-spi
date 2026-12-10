@@ -10,8 +10,9 @@ generated on read. The 15 Reed-Solomon EC codewords are computed during vertical
 blanking after each text write, so a new code is shown from the next frame.
 
 After reset the display shows `tinytapeout.com`. Hold `rst_n` low for at least
-10 clocks with `clk` running; every register and latch returns to a defined idle
-state (default text, default colours, voices off, VGA sync idle).
+10 clocks with `clk` running. FSMs, counters, SPI, colours, text RAM and audio
+return to a defined idle; the pixel pipeline fills from the reset counters
+within a few clocks.
 
 Four square-wave voices are mixed and output on `uio[7]` as a 1-bit sigma-delta
 stream. Voice frequency is `f = 7 * f_clk / (1600 * (P + 1))` Hz for an 11-bit

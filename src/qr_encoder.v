@@ -65,10 +65,7 @@ module qr_encoder #(
   reg               busy;
   reg  [8:0]        ek;
   reg  [9:0]        k;
-  always @(posedge clk) begin
-    if (!rst_n) k <= 10'd0;
-    else        k <= busy ? {1'b0, ek} : rd_k;
-  end
+  always @(posedge clk) k <= busy ? {1'b0, ek} : rd_k;
 
   wire [9:0] kk        = k - 10'd12;
   wire [9:0] end_chars = {1'b0, len, 3'b000} + 10'd12;
@@ -91,10 +88,7 @@ module qr_encoder #(
     else                             bit_v = pad[pad_idx];
   end
   reg bit_q;
-  always @(posedge clk) begin
-    if (!rst_n) bit_q <= 1'b0;
-    else        bit_q <= bit_v;
-  end
+  always @(posedge clk) bit_q <= bit_v;
   assign rd_bit = bit_q;
 
   // Reed-Solomon, GF(256) poly 0x11D
@@ -140,10 +134,7 @@ module qr_encoder #(
   clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[3]), .gclk(ec_clk));
   always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
 
-  always @(posedge clk) begin
-    if (!rst_n) sh <= 8'd0;
-    else        sh <= {sh[6:0], bit_q};
-  end
+  always @(posedge clk) sh <= {sh[6:0], bit_q};
 
   always @(posedge clk) begin
     if (!rst_n) begin

@@ -145,24 +145,16 @@ module tt_um_qr_spi(
   wire [5:0] mc = qx - 6'd4;
   wire [5:0] mr = qy - 6'd4;
 
-  // Pixel pipeline
+  // Pixel pipeline (fills from counters within a few clocks after reset)
   // A: module position and zone flags
   reg [4:0] a_c, a_r;
   reg       a_act, a_sym, a_quiet;
   always @(posedge clk) begin
-    if (!rst_s) begin
-      a_c     <= 5'd0;
-      a_r     <= 5'd0;
-      a_act   <= 1'b0;
-      a_sym   <= 1'b0;
-      a_quiet <= 1'b0;
-    end else begin
-      a_c     <= mc[4:0];
-      a_r     <= mr[4:0];
-      a_act   <= video_active;
-      a_sym   <= hact && vact && (mc < 6'd29) && (mr < 6'd29);
-      a_quiet <= hact && vact;
-    end
+    a_c     <= mc[4:0];
+    a_r     <= mr[4:0];
+    a_act   <= video_active;
+    a_sym   <= hact && vact && (mc < 6'd29) && (mr < 6'd29);
+    a_quiet <= hact && vact;
   end
 
   // B: module decode (the encoder registers the bit index)
@@ -176,21 +168,12 @@ module tt_um_qr_spi(
 
   reg b_act, b_sym, b_quiet, b_func, b_fdark, b_mask;
   always @(posedge clk) begin
-    if (!rst_s) begin
-      b_act   <= 1'b0;
-      b_sym   <= 1'b0;
-      b_quiet <= 1'b0;
-      b_func  <= 1'b0;
-      b_fdark <= 1'b0;
-      b_mask  <= 1'b0;
-    end else begin
-      b_act   <= a_act;
-      b_sym   <= a_sym;
-      b_quiet <= a_quiet;
-      b_func  <= r_func;
-      b_fdark <= r_fdark;
-      b_mask  <= r_mask;
-    end
+    b_act   <= a_act;
+    b_sym   <= a_sym;
+    b_quiet <= a_quiet;
+    b_func  <= r_func;
+    b_fdark <= r_fdark;
+    b_mask  <= r_mask;
   end
 
   // C: codeword bit read (registered in the encoder)
@@ -210,21 +193,12 @@ module tt_um_qr_spi(
 
   reg c_act, c_sym, c_quiet, c_func, c_fdark, c_mask;
   always @(posedge clk) begin
-    if (!rst_s) begin
-      c_act   <= 1'b0;
-      c_sym   <= 1'b0;
-      c_quiet <= 1'b0;
-      c_func  <= 1'b0;
-      c_fdark <= 1'b0;
-      c_mask  <= 1'b0;
-    end else begin
-      c_act   <= b_act;
-      c_sym   <= b_sym;
-      c_quiet <= b_quiet;
-      c_func  <= b_func;
-      c_fdark <= b_fdark;
-      c_mask  <= b_mask;
-    end
+    c_act   <= b_act;
+    c_sym   <= b_sym;
+    c_quiet <= b_quiet;
+    c_func  <= b_func;
+    c_fdark <= b_fdark;
+    c_mask  <= b_mask;
   end
 
   // D: colour
@@ -232,22 +206,17 @@ module tt_um_qr_spi(
 
   reg [5:0] rgb;
   always @(posedge clk) begin
-    if (!rst_s || !c_act)        rgb <= 6'd0;
-    else if (c_sym && dark)      rgb <= col_dark;
-    else if (c_quiet)            rgb <= col_light;
-    else                         rgb <= col_bg;
+    if (!c_act)              rgb <= 6'd0;
+    else if (c_sym && dark)  rgb <= col_dark;
+    else if (c_quiet)        rgb <= col_light;
+    else                     rgb <= col_bg;
   end
 
-  // Syncs delayed to match the pixel pipeline (idle = inactive high)
+  // Syncs delayed to match the pixel pipeline
   reg [2:0] hsync_d, vsync_d;
   always @(posedge clk) begin
-    if (!rst_s) begin
-      hsync_d <= 3'b111;
-      vsync_d <= 3'b111;
-    end else begin
-      hsync_d <= {hsync_d[1:0], hsync};
-      vsync_d <= {vsync_d[1:0], vsync};
-    end
+    hsync_d <= {hsync_d[1:0], hsync};
+    vsync_d <= {vsync_d[1:0], vsync};
   end
   wire hsync_q = hsync_d[2];
   wire vsync_q = vsync_d[2];

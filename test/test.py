@@ -27,7 +27,7 @@ QR_X0, QR_Y0, MODULE = 160, 80, 16
 
 CLK_HZ = 25_000_000
 TICK_HZ = CLK_HZ * 7 / 800
-VOICES = 1
+VOICES = 0
 
 # uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]}
 PALETTE = [bytes(3)] * 256
@@ -182,6 +182,10 @@ def half_period(levels, block=64):
 async def test_audio(dut):
     tb = Tb(dut)
     await tb.reset()
+    if VOICES == 0:
+        assert int(dut.uio_oe.value) == 0
+        assert int(dut.uio_out.value) == 0
+        return
     assert int(dut.uio_oe.value) == 0x80
 
     for _ in range(2000):

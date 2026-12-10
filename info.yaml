@@ -3,7 +3,7 @@ project:
   title:        "SPI QR Code Generator"      # Project title
   author:       "xieliwei"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "QR code generator with VGA output and square-wave audio, controlled over SPI"      # One line description of what your project does
+  description:  "QR code generator with VGA output, controlled over SPI"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     25000000       # Clock frequency in Hz (or 0 if not applicable)
 
@@ -23,7 +23,6 @@ project:
     - "qr_encoder.v"
     - "qr_render.v"
     - "clock_gate.v"
-    - "audio.v"
     - "latch.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
@@ -57,7 +56,7 @@ pinout:
   uio[4]: ""
   uio[5]: ""
   uio[6]: ""
-  uio[7]: "Audio"
+  uio[7]: ""
 
 # Do not change!
 yaml_version: 6

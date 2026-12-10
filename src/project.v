@@ -2,12 +2,12 @@
  * Copyright (c) 2024 Uri Shaked
  * SPDX-License-Identifier: Apache-2.0
  *
- * SPI QR code generator with square-wave audio.
+ * SPI QR code generator. Optional square-wave audio (VOICES > 0).
  *
  * SPI mode 0: ui_in[0] CS_n, ui_in[1] SCK, ui_in[2] MOSI
  * First byte after CS_n falls is the command:
  *   0x00-0x02  colours, auto-increment: dark, light, background (RRGGBB)
- *   0x08-0x09  voice period, auto-increment: P[10:8], P[7:0]
+ *   0x08-      voice periods when VOICES > 0: 0x08+2v P[10:8], 0x09+2v P[7:0]
  *   0x80       text, up to 17 bytes
  */
 
@@ -24,7 +24,8 @@ module tt_um_qr_spi(
   input  wire       rst_n     // reset_n - low to reset
 );
 
-  localparam VOICES = 1;
+  localparam VOICES = 0;
+  localparam AUD_W  = (VOICES > 0) ? 2 * VOICES : 1;
 
   // VGA timing
   wire hsync, vsync, video_active;
@@ -54,7 +55,7 @@ module tt_um_qr_spi(
   reg                 text_mode;
   reg  [3:0]          addr;
   reg  [2:0]          col_we;
-  reg  [2*VOICES-1:0] aud_we;
+  reg  [AUD_W-1:0]    aud_we;
   reg                 rst_q;
   wire [15:0]         addr_1h = 16'd1 << addr;
 
@@ -64,7 +65,7 @@ module tt_um_qr_spi(
   always @(posedge clk) begin
     rst_q  <= rst_n;
     col_we <= 3'b000;
-    aud_we <= {(2*VOICES){1'b0}};
+    aud_we <= {AUD_W{1'b0}};
     if (!rst_n) begin
       text_mode <= 1'b0;
       addr      <= 4'd0;
@@ -73,7 +74,7 @@ module tt_um_qr_spi(
       addr      <= spi_byte[3:0];
     end else if (data_valid && !text_mode) begin
       col_we <= addr_1h[2:0];
-      aud_we <= addr_1h[8 +: 2*VOICES];
+      aud_we <= addr_1h[8 +: AUD_W];
       addr   <= addr + 4'd1;
     end
   end
@@ -123,18 +124,23 @@ module tt_um_qr_spi(
   assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
 
   // Audio on uio[7]
-  wire audio_out;
+  generate
+    if (VOICES > 0) begin : g_audio
+      wire audio_out;
+      audio #(.VOICES(VOICES)) synth(
+        .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
+        .tick(pix_x[6:0] == 7'd0),
+        .wr_gate(aud_we), .wr_data(spi_byte),
+        .out(audio_out)
+      );
+      assign uio_out = {audio_out, 7'd0};
+      assign uio_oe  = 8'b1000_0000;
+    end else begin : g_no_audio
+      assign uio_out = 8'd0;
+      assign uio_oe  = 8'd0;
+    end
+  endgenerate
 
-  audio #(.VOICES(VOICES)) synth(
-    .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
-    .tick(pix_x[6:0] == 7'd0),
-    .wr_gate(aud_we), .wr_data(spi_byte),
-    .out(audio_out)
-  );
-
-  assign uio_out = {audio_out, 7'd0};
-  assign uio_oe  = 8'b1000_0000;
-
-  wire _unused_ok = &{ena, ui_in[7:3], uio_in, addr_1h};
+  wire _unused_ok = &{ena, ui_in[7:3], uio_in, addr_1h, aud_we};
 
 endmodule

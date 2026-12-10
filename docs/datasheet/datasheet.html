@@ -73,7 +73,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
   <div class="wrap">
     <h1 class="pn">TT_QR_SPI</h1>
     <div class="meta"><b>PRELIMINARY</b><br>Rev 0.5, December 2026<br>Author: xieliwei</div>
-    <p class="sub">SPI-programmable QR code generator with VGA output and four-voice audio</p>
+    <p class="sub">SPI-programmable QR code generator with VGA output and two-voice audio</p>
   </div>
 </header>
 <nav class="toc" aria-label="Sections"><div class="wrap">
@@ -92,7 +92,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
         <li>640 × 480 VGA at 60 Hz when the functional clock is 25.175 MHz. That rate is not a met timing spec. The slow-corner STA limit is 14.4 MHz, and a slow part at 25.175 MHz can show a wrong QR module</li>
         <li>12 × 12 pixel modules with 4-module quiet zone</li>
         <li>Three programmable 6-bit colours: dark modules, light modules, background</li>
-        <li>Four square-wave voices, 11-bit period, 53.8 Hz to 55.07 kHz</li>
+        <li>Two square-wave voices, 11-bit period, 53.8 Hz to 55.07 kHz</li>
         <li>1-bit sigma-delta audio output at the system clock rate</li>
         <li>Write-only SPI interface, mode 0, up to f<sub>CLK</sub>/4</li>
         <li>Shows a default code (<code>tinytapeout.com</code>) after reset</li>
@@ -110,7 +110,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       <h3>Description</h3>
       <p>TT_QR_SPI generates a scannable QR code entirely in hardware. A host writes text over SPI. The device stores the characters, builds the byte-mode bitstream, computes the Reed–Solomon error-correction codewords and renders the symbol on a standard 640 × 480 VGA monitor through a TinyVGA Pmod.</p>
       <p>All QR function patterns (finder, separator, timing, alignment, format information and dark module) are generated from the beam position. Data modules are placed with the standard zigzag order and masked with pattern 000. The host needs no QR library: writing new text updates the display from the next frame.</p>
-      <p>Four independent square-wave voices are mixed and delivered as a 1-bit sigma-delta stream on <code>uio[7]</code> for the Tiny Tapeout Audio Pmod or a simple RC filter.</p>
+      <p>Two independent square-wave voices are mixed and delivered as a 1-bit sigma-delta stream on <code>uio[7]</code> for the Tiny Tapeout Audio Pmod or a simple RC filter. Two voices fit the 1×2 tile; four did not leave enough empty sites for detailed placement.</p>
       <table class="stack">
         <caption><b>Table 1.</b> Device summary</caption>
         <tbody>
@@ -120,7 +120,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
           <tr><td data-l="Parameter">Clock</td><td data-l="Value">25.175 MHz functional (VGA, simulation). Slow-corner STA limit 14.4 MHz</td></tr>
           <tr><td data-l="Parameter">Interface</td><td data-l="Value">SPI mode 0, write only</td></tr>
           <tr><td data-l="Parameter">Video</td><td data-l="Value">VGA 640 × 480, 2 bits per colour</td></tr>
-          <tr><td data-l="Parameter">Audio</td><td data-l="Value">4 voices, 1-bit sigma-delta</td></tr>
+          <tr><td data-l="Parameter">Audio</td><td data-l="Value">2 voices, 1-bit sigma-delta</td></tr>
         </tbody>
       </table>
     </div>
@@ -398,7 +398,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
   <h3>4.4 Audio</h3>
   <p>Each voice toggles a square wave every P + 1 audio ticks. The tick is derived from the horizontal counter (7 per 800-clock line), so the voice frequency is</p>
   <p class="mono" style="font-size:16px">f = 7 · f<sub>CLK</sub> / (1600 · (P + 1)) = 220,281 / (2 · (P + 1)) Hz</p>
-  <p>P = 0 stops the voice and holds its output low. The four voices are summed and converted to a 1-bit stream by a first-order sigma-delta modulator, so the output's average equals the number of voices currently high divided by four.</p>
+  <p>P = 0 stops the voice and holds its output low. The two voices are summed and converted to a 1-bit stream by a first-order sigma-delta modulator, so the output's average equals the number of voices currently high divided by two.</p>
   <div class="scroll">
   <table>
     <caption><b>Table 12.</b> Period values for common notes (equal temperament, A4 = 440 Hz)</caption>
@@ -446,8 +446,8 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       <tr><td><code>0x01</code></td><td>COL_LIGHT</td><td>[5:0]</td><td><code>0x3F</code></td><td>Light module and quiet zone colour</td></tr>
       <tr><td><code>0x02</code></td><td>COL_BG</td><td>[5:0]</td><td><code>0x06</code></td><td>Background colour</td></tr>
       <tr><td><code>0x03</code>–<code>0x07</code></td><td>Reserved</td><td></td><td></td><td>Writes ignored</td></tr>
-      <tr><td><code>0x08</code>, <code>0x0A</code>, <code>0x0C</code>, <code>0x0E</code></td><td>Vn_PH</td><td>[2:0]</td><td><code>0x00</code></td><td>Voice n period P[10:8], n = 0 to 3</td></tr>
-      <tr><td><code>0x09</code>, <code>0x0B</code>, <code>0x0D</code>, <code>0x0F</code></td><td>Vn_PL</td><td>[7:0]</td><td><code>0x00</code></td><td>Voice n period P[7:0], n = 0 to 3</td></tr>
+      <tr><td><code>0x08</code>, <code>0x0A</code></td><td>Vn_PH</td><td>[2:0]</td><td><code>0x00</code></td><td>Voice n period P[10:8], n = 0 or 1</td></tr>
+      <tr><td><code>0x09</code>, <code>0x0B</code></td><td>Vn_PL</td><td>[7:0]</td><td><code>0x00</code></td><td>Voice n period P[7:0], n = 0 or 1</td></tr>
     </tbody>
   </table>
   </div>
@@ -470,10 +470,10 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
 CS_n low, 00 30 0F 00, CS_n high
     dark = red, light = cyan, background = black
 
-CS_n low, 08 00 F9 00 A6 00 D1 01 18, CS_n high
-    voices = A4, E5, C5, G4 (P = 249, 166, 209, 280)
+CS_n low, 08 00 F9 00 A6, CS_n high
+    voices = A4, E5 (P = 249, 166)
 
-CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
+CS_n low, 08 00 00 00 00, CS_n high
     all voices off</pre></div>
   <p>Period for a target frequency f in Hz: <code>P = round(220,281 / (2 · f)) − 1</code>, limited to 1–2047.</p>
 </section>

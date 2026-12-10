@@ -27,7 +27,7 @@ QR_X0, QR_Y0, MODULE = 146, 66, 12
 
 CLK_HZ = 25_175_000
 TICK_HZ = CLK_HZ * 7 / 800
-VOICES = 4
+VOICES = 2
 
 # uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]}
 PALETTE = [bytes(3)] * 256

@@ -3,7 +3,11 @@
 // QR version 3 module decode (29 x 29), mask 0.
 // is_func: module is a function pattern with value func_dark.
 // Otherwise the module shows codeword stream bit k XOR mask.
+// k is one clock behind r/c: the column group is registered, then the
+// row map and base add are combinational into the caller's k register.
 module qr_render (
+    input  wire       clk,
+    input  wire       rst_n,
     input  wire [4:0] r,
     input  wire [4:0] c,
     output reg        is_func,
@@ -55,42 +59,61 @@ module qr_render (
     else                               is_func   = 1'b0;
   end
 
-  // Data module bit index
-  reg  [3:0] j;
-  reg        left;
+  // Data module bit index. Column group is registered so a_c does not
+  // walk the row map and the base adder in the same cycle.
+  reg  [3:0] j_c;
+  reg        left_c;
+  reg  [3:0] j_q;
+  reg        left_q;
+  reg  [4:0] r_q;
+  always @* begin
+    if (c >= 5'd7) begin
+      j_c    = c_flip[4:1];
+      left_c = c[0];
+    end else begin
+      j_c    = 4'd11 + ((4'd5 - c[3:0]) >> 1);
+      left_c = ~c[0];
+    end
+  end
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      j_q    <= 4'd0;
+      left_q <= 1'b0;
+      r_q    <= 5'd0;
+    end else begin
+      j_q    <= j_c;
+      left_q <= left_c;
+      r_q    <= r;
+    end
+  end
+
   reg  [5:0] s;
   reg  [4:0] t;
   reg  [9:0] base;
-  wire       up = ~j[0];
+  wire [4:0] rq_flip = 5'd28 - r_q;
+  wire       up = ~j_q[0];
   always @* begin
-    if (c >= 5'd7) begin
-      j    = c_flip[4:1];
-      left = c[0];
-    end else begin
-      j    = 4'd11 + ((4'd5 - c[3:0]) >> 1);
-      left = ~c[0];
-    end
     t = 5'd0;
-    if (j <= 4'd1) begin
-      t = up ? r_flip : r - 5'd9;
-      s = {t, left};
-    end else if (j <= 4'd3) begin
-      if (up) t = (r >= 5'd25) ? r_flip : 5'd23 - r;
-      else    t = (r <= 5'd19) ? r - 5'd9 : r - 5'd14;
-      s = {t, left};
-    end else if (j == 4'd4) begin
-      if (r >= 5'd25)      s = {r_flip, left};
-      else if (r >= 5'd20) s = 6'd8 + {1'b0, 5'd24 - r};
-      else if (r >= 5'd7)  s = 6'd13 + {5'd19 - r, left};
-      else                 s = 6'd39 + {5'd5 - r, left};
-    end else if (j <= 4'd9) begin
-      t = up ? r_flip - ((r < 5'd6) ? 5'd1 : 5'd0) : r - ((r > 5'd6) ? 5'd1 : 5'd0);
-      s = {t, left};
+    if (j_q <= 4'd1) begin
+      t = up ? rq_flip : r_q - 5'd9;
+      s = {t, left_q};
+    end else if (j_q <= 4'd3) begin
+      if (up) t = (r_q >= 5'd25) ? rq_flip : 5'd23 - r_q;
+      else    t = (r_q <= 5'd19) ? r_q - 5'd9 : r_q - 5'd14;
+      s = {t, left_q};
+    end else if (j_q == 4'd4) begin
+      if (r_q >= 5'd25)      s = {rq_flip, left_q};
+      else if (r_q >= 5'd20) s = 6'd8 + {1'b0, 5'd24 - r_q};
+      else if (r_q >= 5'd7)  s = 6'd13 + {5'd19 - r_q, left_q};
+      else                   s = 6'd39 + {5'd5 - r_q, left_q};
+    end else if (j_q <= 4'd9) begin
+      t = up ? rq_flip - ((r_q < 5'd6) ? 5'd1 : 5'd0) : r_q - ((r_q > 5'd6) ? 5'd1 : 5'd0);
+      s = {t, left_q};
     end else begin
-      t = up ? 5'd20 - r : r - 5'd9;
-      s = {t, left};
+      t = up ? 5'd20 - r_q : r_q - 5'd9;
+      s = {t, left_q};
     end
-    case (j)
+    case (j_q)
       4'd0:    base = 10'd0;
       4'd1:    base = 10'd40;
       4'd2:    base = 10'd80;

@@ -1,7 +1,7 @@
 `default_nettype none
 
 // QR version 3-L, byte mode. Text store and Reed-Solomon encoder.
-// rd_bit is bit rd_k (0..566, MSB first) of the codeword stream, two clocks later.
+// rd_bit is bit rd_k (0..566, MSB first) of the codeword stream, four clocks later.
 // EC codewords are computed during vblank after commit.
 module qr_encoder #(
     parameter            MAX_LEN      = 53,
@@ -48,6 +48,7 @@ module qr_encoder #(
   wire [7:0]       wd0 = rst_d ? 8'h00 : wr_byte;
   wire [7:0]       wd1 = rst_d ? 8'hFF : wr_byte;
   wire [TBITS-1:0] chars;
+  wire [7:0]       ch_byte [0:MAX_LEN-1];
   genvar gi, bi;
   generate
     for (gi = 0; gi < MAX_LEN; gi = gi + 1) begin : g_ram
@@ -57,38 +58,117 @@ module qr_encoder #(
         assign d[bi] = RV[bi] ? wd1[bi] : wd0[bi];
       end
       latch #(8) l_mem (.en((we_q && (len == gi)) || !rst_n), .d(d), .q(chars[8*(MAX_LEN-1-gi) +: 8]));
+      assign ch_byte[gi] = chars[8*(MAX_LEN-1-gi) +: 8];
     end
   endgenerate
 
-  // Codeword stream read
+  // Codeword stream read.
+  // k[0] used to select one bit out of the whole message in one cycle
+  // (fanout into every byte). Index, then byte, then the bit.
   reg  [ECBITS-1:0] ecr;
+  wire [7:0]        ec_byte [0:N_EC-1];
   reg               busy;
   reg  [8:0]        ek;
   reg  [9:0]        k;
   always @(posedge clk) k <= busy ? {1'b0, ek} : rd_k;
 
-  wire [9:0] kk        = k - 10'd12;
-  wire [9:0] end_chars = {1'b0, len, 3'b000} + 10'd12;
-  wire [7:0] len8      = {2'b00, len};
-  wire [7:0] pad       = k[3] ^ len[0] ? 8'h11 : 8'hEC;
-  wire [9:0] ec_idx    = 10'd559 - k;
-  wire [9:0] txt_idx   = (TBITS - 1) - kk;
-  wire [2:0] len_idx   = 3'd3 - k[2:0];
-  wire [2:0] pad_idx   = ~k[2:0];
-  wire       _unused   = &{ec_idx[9:7], txt_idx[9]};
+  localparam [2:0] K_ZERO = 3'd0;
+  localparam [2:0] K_EC   = 3'd1;
+  localparam [2:0] K_MODE = 3'd2;
+  localparam [2:0] K_LEN  = 3'd3;
+  localparam [2:0] K_DATA = 3'd4;
+  localparam [2:0] K_PAD  = 3'd5;
 
-  reg bit_v;
+  wire [9:0] end_chars = {1'b0, len, 3'b000} + 10'd12;
+  wire [9:0] data_off  = k - 10'd12;
+  wire [9:0] ec_off    = k - 10'd440;
+  wire       _unused   = &{data_off[9], ec_off[9:7]};
+
+  reg [2:0] kind_c;
+  reg [5:0] bidx_c;
+  reg [2:0] bitn_c;
   always @* begin
-    if (k >= 10'd560)                bit_v = 1'b0;               // remainder
-    else if (k >= 10'd440)           bit_v = ecr[ec_idx[6:0]];
-    else if (k < 10'd4)              bit_v = (k[1:0] == 2'd1);  // mode 0100
-    else if (k < 10'd12)             bit_v = len8[len_idx];
-    else if (k < end_chars)          bit_v = chars[txt_idx[8:0]];
-    else if (k < end_chars + 10'd4)  bit_v = 1'b0;               // terminator
-    else                             bit_v = pad[pad_idx];
+    kind_c = K_ZERO;
+    bidx_c = 6'd0;
+    bitn_c = 3'd0;
+    if (k >= 10'd560) begin
+      kind_c = K_ZERO;
+    end else if (k >= 10'd440) begin
+      kind_c = K_EC;
+      bidx_c = {2'b00, ec_off[6:3]};
+      bitn_c = ec_off[2:0];
+    end else if (k < 10'd4) begin
+      kind_c = K_MODE;
+      bitn_c = k[2:0];
+    end else if (k < 10'd12) begin
+      kind_c = K_LEN;
+      bitn_c = k[2:0] - 3'd4;
+    end else if (k < end_chars) begin
+      kind_c = K_DATA;
+      bidx_c = data_off[8:3];
+      bitn_c = data_off[2:0];
+    end else if (k < end_chars + 10'd4) begin
+      kind_c = K_ZERO;
+    end else begin
+      kind_c = K_PAD;
+      bitn_c = k[2:0];
+    end
   end
+
+  reg [2:0] kind_q;
+  reg [5:0] bidx_q;
+  reg [2:0] bitn_q;
+  reg [7:0] len8_q;
+  reg       k3_q, len0_q;
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      kind_q <= K_ZERO;
+      bidx_q <= 6'd0;
+      bitn_q <= 3'd0;
+      len8_q <= 8'd0;
+      k3_q   <= 1'b0;
+      len0_q <= 1'b0;
+    end else begin
+      kind_q <= kind_c;
+      bidx_q <= bidx_c;
+      bitn_q <= bitn_c;
+      len8_q <= {2'b00, len};
+      k3_q   <= k[3];
+      len0_q <= len[0];
+    end
+  end
+
+  wire [5:0] data_i = (bidx_q < MAX_LEN) ? bidx_q : 6'd0;
+  wire [3:0] ec_i   = (bidx_q < N_EC) ? bidx_q[3:0] : 4'd0;
+  wire [7:0] pad_byte = (k3_q ^ len0_q) ? 8'h11 : 8'hEC;
+
+  reg [7:0] byte_q;
+  reg [2:0] bitn_b;
+  reg       is0_q;
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      byte_q <= 8'd0;
+      bitn_b <= 3'd0;
+      is0_q  <= 1'b1;
+    end else begin
+      is0_q  <= (kind_q == K_ZERO);
+      bitn_b <= bitn_q;
+      case (kind_q)
+        K_EC:    byte_q <= ec_byte[ec_i];
+        K_MODE:  byte_q <= 8'b0100_0000;
+        K_LEN:   byte_q <= len8_q;
+        K_DATA:  byte_q <= ch_byte[data_i];
+        K_PAD:   byte_q <= pad_byte;
+        default: byte_q <= 8'd0;
+      endcase
+    end
+  end
+
   reg bit_q;
-  always @(posedge clk) bit_q <= bit_v;
+  always @(posedge clk) begin
+    if (!rst_n) bit_q <= 1'b0;
+    else        bit_q <= is0_q ? 1'b0 : byte_q[3'd7 - bitn_b];
+  end
   assign rd_bit = bit_q;
 
   // Reed-Solomon, GF(256) poly 0x11D
@@ -110,34 +190,41 @@ module qr_encoder #(
 
   reg  [7:0]        sh;
   reg               dirty;
-  reg  [2:0]        step_q;
+  reg               rst_ec_n;
+  reg  [4:0]        step_q;
   wire [7:0]        fb       = sh ^ ecr[ECBITS-1 -: 8];
   wire [ECBITS-1:0] ec_shift = {ecr[ECBITS-9:0], 8'h00};
   wire [ECBITS-1:0] ec_next;
   generate
     for (gi = 0; gi < N_EC; gi = gi + 1) begin : g_rs
       assign ec_next[8*gi +: 8] = ec_shift[8*gi +: 8] ^ gmul(fb, GEN[8*gi +: 8]);
+      assign ec_byte[N_EC-1-gi] = ecr[8*gi +: 8];
     end
   endgenerate
 
-  wire go = !busy && dirty && vblank && (step_q == 3'd0);
+  wire go = !busy && dirty && vblank && (step_q == 5'd0);
 
+  // rst_ec_n is a private copy so reset does not share the text-RAM fanout
+  // into the gated EC flops.
   wire ec_clk;
-  wire ec_clr = go || !rst_n;
-  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[2]), .gclk(ec_clk));
+  wire ec_clr = go || !rst_ec_n;
+  // step_q[4] matches the two extra codeword registers (index, byte).
+  clock_gate ec_cg (.clk(clk), .en(ec_clr || step_q[4]), .gclk(ec_clk));
   always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
 
   always @(posedge clk) sh <= {sh[6:0], bit_q};
 
   always @(posedge clk) begin
     if (!rst_n) begin
-      busy   <= 1'b0;
-      dirty  <= 1'b1;
-      ek     <= 9'd0;
-      step_q <= 3'd0;
+      busy     <= 1'b0;
+      dirty    <= 1'b1;
+      ek       <= 9'd0;
+      step_q   <= 5'd0;
+      rst_ec_n <= 1'b0;
     end else begin
-      dirty  <= commit | (dirty & ~go);
-      step_q <= {step_q[1:0], busy && (ek[2:0] == 3'd7)};
+      rst_ec_n <= 1'b1;
+      dirty    <= commit | (dirty & ~go);
+      step_q   <= {step_q[3:0], busy && (ek[2:0] == 3'd7)};
       if (go) begin
         busy <= 1'b1;
         ek   <= 9'd0;

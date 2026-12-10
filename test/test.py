@@ -24,6 +24,9 @@ V_TOTAL = V_DISPLAY + V_FRONT + V_SYNC + V_BACK
 FRAME = H_TOTAL * V_TOTAL
 
 QR_X0, QR_Y0, MODULE = 146, 66, 12
+# uo_out is this many clocks behind the VGA counters (render column
+# register, plus the codeword index and byte registers).
+PIPE = 3
 
 CLK_HZ = 25_175_000
 TICK_HZ = CLK_HZ * 7 / 800
@@ -88,10 +91,13 @@ class Tb:
         dut = self.dut
         fb = bytearray(H_DISPLAY * V_DISPLAY * 3)
         for y in range(V_TOTAL):
-            exp_vs = 0 if V_DISPLAY + V_FRONT <= y < V_DISPLAY + V_FRONT + V_SYNC else 1
             for x in range(H_TOTAL):
+                src = y * H_TOTAL + x - PIPE
+                src %= FRAME
+                sx, sy = src % H_TOTAL, src // H_TOTAL
+                exp_vs = 0 if V_DISPLAY + V_FRONT <= sy < V_DISPLAY + V_FRONT + V_SYNC else 1
                 v = int(dut.uo_out.value)
-                assert (v >> 7) & 1 == (0 if H_SYNC_START <= x < H_SYNC_END else 1), f"hsync ({x},{y})"
+                assert (v >> 7) & 1 == (0 if H_SYNC_START <= sx < H_SYNC_END else 1), f"hsync ({x},{y})"
                 assert (v >> 3) & 1 == exp_vs, f"vsync ({x},{y})"
                 if x < H_DISPLAY and y < V_DISPLAY:
                     o = 3 * (y * H_DISPLAY + x)
@@ -113,14 +119,14 @@ def check_frame(dut, img, text, dark, light, bg, name):
     for r in range(qr_model.SIZE):
         for c in range(qr_model.SIZE):
             for dy, dx in ((1, 1), (6, 6), (10, 10)):
-                px = img.getpixel((QR_X0 + MODULE * c + dx, QR_Y0 + MODULE * r + dy))
+                px = img.getpixel((QR_X0 + PIPE + MODULE * c + dx, QR_Y0 + MODULE * r + dy))
                 if px != want[m[r][c]]:
                     bad.append((r, c))
                     break
     assert not bad, f"{name}: {len(bad)} modules differ, first {bad[:8]}"
-    assert img.getpixel((QR_X0 - 4 * MODULE, QR_Y0 - 4 * MODULE)) == rgb6(light)
-    assert img.getpixel((QR_X0 - 4 * MODULE - 1, QR_Y0)) == rgb6(bg)
-    assert img.getpixel((QR_X0, QR_Y0 - 4 * MODULE - 1)) == rgb6(bg)
+    assert img.getpixel((QR_X0 + PIPE - 4 * MODULE, QR_Y0 - 4 * MODULE)) == rgb6(light)
+    assert img.getpixel((QR_X0 + PIPE - 4 * MODULE - 1, QR_Y0)) == rgb6(bg)
+    assert img.getpixel((QR_X0 + PIPE, QR_Y0 - 4 * MODULE - 1)) == rgb6(bg)
     if zxingcpp is not None:
         res = zxingcpp.read_barcodes(img)
         assert [x.text for x in res] == [text.decode()], f"{name}: decoded {[x.text for x in res]}"

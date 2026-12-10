@@ -117,8 +117,9 @@ module qr_encoder #(
   wire go = !busy && dirty && vblank;
 
   wire ec_clk;
-  clock_gate ec_cg (.clk(clk), .en(go || (busy && ek[2:0] == 3'd7)), .gclk(ec_clk));
-  always @(posedge ec_clk) ecr <= go ? {ECBITS{1'b0}} : ec_next;
+  wire ec_clr = go || !rst_n;
+  clock_gate ec_cg (.clk(clk), .en(ec_clr || (busy && ek[2:0] == 3'd7)), .gclk(ec_clk));
+  always @(posedge ec_clk) ecr <= ec_clr ? {ECBITS{1'b0}} : ec_next;
 
   always @(posedge clk) sh <= cw[6:0];
 
@@ -126,6 +127,7 @@ module qr_encoder #(
     if (!rst_n) begin
       busy  <= 1'b0;
       dirty <= 1'b1;
+      ek    <= 9'd0;
     end else begin
       dirty <= commit | (dirty & ~go);
       if (go) begin

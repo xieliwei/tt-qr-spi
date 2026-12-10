@@ -32,7 +32,7 @@ module audio #(
       reg [10:0] cnt;
       reg        q;
       always @(posedge aclk) begin
-        if (period == 11'd0) begin
+        if (!rst_n || period == 11'd0) begin
           cnt <= 11'd0;
           q   <= 1'b0;
         end else if (cnt == 11'd0) begin

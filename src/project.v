@@ -99,6 +99,10 @@ module tt_um_qr_spi(
     if (!rst_n) begin
       hact <= 1'b0;
       vact <= 1'b0;
+      qx   <= 6'd0;
+      qy   <= 6'd0;
+      sx   <= 4'd0;
+      sy   <= 4'd0;
     end else begin
       if (pix_x == QX0 - 10'd1) begin
         hact <= 1'b1;

@@ -1,27 +1,140 @@
 /*
- * Copyright (c) 2024 Your Name
+ * Copyright (c) 2024 Uri Shaked
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * SPI QR code generator with square-wave audio.
+ *
+ * SPI mode 0: ui_in[0] CS_n, ui_in[1] SCK, ui_in[2] MOSI
+ * First byte after CS_n falls is the command:
+ *   0x00-0x02  colours, auto-increment: dark, light, background (RRGGBB)
+ *   0x08-      voice periods, auto-increment: 0x08+2v P[10:8], 0x09+2v P[7:0]
+ *   0x80       text, up to 17 bytes
  */
 
 `default_nettype none
 
-module tt_um_example (
-    input  wire [7:0] ui_in,    // Dedicated inputs
-    output wire [7:0] uo_out,   // Dedicated outputs
-    input  wire [7:0] uio_in,   // IOs: Input path
-    output wire [7:0] uio_out,  // IOs: Output path
-    output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-    input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-    input  wire       clk,      // clock
-    input  wire       rst_n     // reset_n - low to reset
+module tt_um_qr_spi(
+  input  wire [7:0] ui_in,    // Dedicated inputs
+  output wire [7:0] uo_out,   // Dedicated outputs
+  input  wire [7:0] uio_in,   // IOs: Input path
+  output wire [7:0] uio_out,  // IOs: Output path
+  output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
+  input  wire       ena,      // always 1 when the design is powered, so you can ignore it
+  input  wire       clk,      // clock
+  input  wire       rst_n     // reset_n - low to reset
 );
 
-  // All output pins must be assigned. If not used, assign to 0.
-  assign uo_out  = ui_in + uio_in;  // Example: ou_out is the sum of ui_in and uio_in
-  assign uio_out = 0;
-  assign uio_oe  = 0;
+  localparam VOICES = 2;
 
-  // List all unused inputs to prevent warnings
-  wire _unused = &{ena, clk, rst_n, 1'b0};
+  // VGA timing
+  wire hsync, vsync, video_active;
+  wire [9:0] pix_x, pix_y;
+
+  hvsync_generator hvsync_gen(
+    .clk(clk),
+    .reset(~rst_n),
+    .hsync(hsync),
+    .vsync(vsync),
+    .display_on(video_active),
+    .hpos(pix_x),
+    .vpos(pix_y)
+  );
+
+  // SPI
+  wire       spi_valid, spi_first, spi_end;
+  wire [7:0] spi_byte;
+
+  spi_slave spi(
+    .clk(clk), .rst_n(rst_n),
+    .cs_n(ui_in[0]), .sck(ui_in[1]), .mosi(ui_in[2]),
+    .byte_valid(spi_valid), .byte_out(spi_byte), .first(spi_first), .cs_rise(spi_end)
+  );
+
+  // Register writes
+  reg                 text_mode;
+  reg  [3:0]          addr;
+  reg  [2:0]          col_we;
+  reg  [2*VOICES-1:0] aud_we;
+  reg                 rst_q;
+  wire [15:0]         addr_1h = 16'd1 << addr;
+
+  wire cmd_valid  = spi_valid & spi_first;
+  wire data_valid = spi_valid & ~spi_first;
+
+  always @(posedge clk) begin
+    rst_q  <= rst_n;
+    col_we <= 3'b000;
+    aud_we <= {(2*VOICES){1'b0}};
+    if (!rst_n) begin
+      text_mode <= 1'b0;
+      addr      <= 4'd0;
+    end else if (cmd_valid) begin
+      text_mode <= spi_byte[7];
+      addr      <= spi_byte[3:0];
+    end else if (data_valid && !text_mode) begin
+      col_we <= addr_1h[2:0];
+      aud_we <= addr_1h[8 +: 2*VOICES];
+      addr   <= addr + 4'd1;
+    end
+  end
+
+  // Colour latches
+  reg [5:0] col_dark, col_light, col_bg;
+  always @* if (col_we[0] | ~rst_n) col_dark  = rst_q ? spi_byte[5:0] : 6'b00_00_00;
+  always @* if (col_we[1] | ~rst_n) col_light = rst_q ? spi_byte[5:0] : 6'b11_11_11;
+  always @* if (col_we[2] | ~rst_n) col_bg    = rst_q ? spi_byte[5:0] : 6'b00_01_10;
+
+  // QR
+  wire [7:0] qr_k;
+  wire       qr_bit;
+  wire       vblank = pix_y >= 10'd480;
+
+  qr_encoder enc(
+    .clk(clk), .rst_n(rst_n),
+    .wr_start(cmd_valid & spi_byte[7]),
+    .wr_valid(data_valid & text_mode),
+    .wr_byte(spi_byte),
+    .commit(spi_end & text_mode),
+    .vblank(vblank),
+    .rd_k(qr_k),
+    .rd_bit(qr_bit)
+  );
+
+  wire in_qr, in_quiet, qr_dark;
+
+  qr_render render(
+    .pix_x(pix_x), .pix_y(pix_y), .k(qr_k), .data_bit(qr_bit),
+    .in_qr(in_qr), .in_quiet(in_quiet), .dark(qr_dark)
+  );
+
+  reg [5:0] rgb;
+  always @(posedge clk) begin
+    if (!video_active)          rgb <= 6'd0;
+    else if (in_qr && qr_dark)  rgb <= col_dark;
+    else if (in_quiet)          rgb <= col_light;
+    else                        rgb <= col_bg;
+  end
+
+  wire [1:0] R = rgb[5:4];
+  wire [1:0] G = rgb[3:2];
+  wire [1:0] B = rgb[1:0];
+
+  // TinyVGA PMOD
+  assign uo_out = {hsync, B[0], G[0], R[0], vsync, B[1], G[1], R[1]};
+
+  // Audio on uio[7]
+  wire audio_out;
+
+  audio #(.VOICES(VOICES)) synth(
+    .clk(clk), .rst_n(rst_n), .rst_q(rst_q),
+    .tick(pix_x[6:0] == 7'd0),
+    .wr_gate(aud_we), .wr_data(spi_byte),
+    .out(audio_out)
+  );
+
+  assign uio_out = {audio_out, 7'd0};
+  assign uio_oe  = 8'b1000_0000;
+
+  wire _unused_ok = &{ena, ui_in[7:3], uio_in, addr_1h};
 
 endmodule

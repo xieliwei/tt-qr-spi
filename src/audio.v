@@ -1,0 +1,70 @@
+`default_nettype none
+
+// Square-wave synth, VOICES voices, first-order sigma-delta output.
+// Voice frequency: f = 7 * f_clk / (1600 * (P + 1)), P = 0 is off.
+module audio #(
+    parameter VOICES = 2
+) (
+    input  wire                clk,
+    input  wire                rst_n,
+    input  wire                rst_q,    // rst_n delayed by one clock
+    input  wire                tick,     // counter enable, 7 per video line
+    input  wire [2*VOICES-1:0] wr_gate,  // {P[7:0], P[10:8]} gate per voice
+    input  wire [7:0]          wr_data,
+    output reg                 out
+);
+  wire [7:0] d = wr_data & {8{rst_q}};
+
+  wire aclk;
+  clock_gate tick_cg (.clk(clk), .en(tick), .gclk(aclk));
+
+  wire [VOICES-1:0] sq;
+
+  genvar v;
+  generate
+    for (v = 0; v < VOICES; v = v + 1) begin : g_voice
+      reg [2:0] p_hi;
+      reg [7:0] p_lo;
+      always @* if (wr_gate[2*v]   | ~rst_n) p_hi = d[2:0];
+      always @* if (wr_gate[2*v+1] | ~rst_n) p_lo = d;
+      wire [10:0] period = {p_hi, p_lo};
+
+      reg [10:0] cnt;
+      reg        q;
+      always @(posedge aclk) begin
+        if (period == 11'd0) begin
+          cnt <= 11'd0;
+          q   <= 1'b0;
+        end else if (cnt == 11'd0) begin
+          cnt <= period;
+          q   <= ~q;
+        end else begin
+          cnt <= cnt - 11'd1;
+        end
+      end
+      assign sq[v] = q;
+    end
+  endgenerate
+
+  localparam AW = $clog2(VOICES + 1) + 1;
+  integer i;
+  reg [AW-1:0] sum;
+  always @* begin
+    sum = {AW{1'b0}};
+    for (i = 0; i < VOICES; i = i + 1) sum = sum + {{(AW-1){1'b0}}, sq[i]};
+  end
+
+  reg  [AW-1:0] acc;
+  wire [AW-1:0] nxt  = acc + sum;
+  wire          over = nxt >= VOICES;
+
+  always @(posedge clk) begin
+    if (!rst_n) begin
+      acc <= {AW{1'b0}};
+      out <= 1'b0;
+    end else begin
+      acc <= over ? nxt - VOICES[AW-1:0] : nxt;
+      out <= over;
+    end
+  end
+endmodule

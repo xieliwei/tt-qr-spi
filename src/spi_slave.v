@@ -1,0 +1,49 @@
+`default_nettype none
+
+// SPI mode 0 receiver. SCK <= clk/4.
+module spi_slave (
+    input  wire       clk,
+    input  wire       rst_n,
+    input  wire       cs_n,
+    input  wire       sck,
+    input  wire       mosi,
+    output reg        byte_valid,
+    output wire [7:0] byte_out,
+    output reg        first,       // first byte after CS_n fell
+    output wire       cs_rise
+);
+  reg [2:0] sck_s;
+  reg [2:0] cs_s;
+  reg [1:0] mosi_s;
+
+  always @(posedge clk) begin
+    sck_s  <= {sck_s[1:0], sck};
+    cs_s   <= {cs_s[1:0], cs_n};
+    mosi_s <= {mosi_s[0], mosi};
+  end
+
+  wire sck_rise = sck_s[2:1] == 2'b01;
+  wire active   = ~cs_s[1];
+  assign cs_rise = cs_s[2:1] == 2'b01;
+
+  reg [2:0] bitcnt;
+  reg [7:0] shreg;
+  reg       first_pending;
+  assign byte_out = shreg;
+
+  always @(posedge clk) begin
+    byte_valid <= 1'b0;
+    if (!rst_n || !active) begin
+      bitcnt        <= 3'd0;
+      first_pending <= 1'b1;
+    end else if (sck_rise) begin
+      shreg  <= {shreg[6:0], mosi_s[1]};
+      bitcnt <= bitcnt + 3'd1;
+      if (bitcnt == 3'd7) begin
+        byte_valid    <= 1'b1;
+        first         <= first_pending;
+        first_pending <= 1'b0;
+      end
+    end
+  end
+endmodule

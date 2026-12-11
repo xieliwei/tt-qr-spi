@@ -92,8 +92,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
         <li>640 × 480 VGA at 60 Hz. The pixel clock is 25.175 MHz. Typical and fast STA meet that period. The three slow corners miss setup; worst slack is −8.11 ns (max_ss, 125 °C, 3.0 V)</li>
         <li>12 × 12 pixel modules with 4-module quiet zone</li>
         <li>Three programmable 6-bit colours: dark modules, light modules, background</li>
-        <li>One square-wave voice, 11-bit period, @@FMIN@@ Hz to @@FMAX@@ kHz</li>
-        <li>1-bit sigma-delta audio output at the system clock rate</li>
+        <li>One square-wave voice, 11-bit period, @@FMIN@@ Hz to @@FMAX@@ kHz, on uio[7]</li>
         <li>Write-only SPI interface, mode 0, up to f<sub>CLK</sub>/4</li>
         <li>Shows a default code (<code>tinytapeout.com</code>) after reset</li>
         <li>3.3 V core and I/O supply</li>
@@ -103,7 +102,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       <ul>
         <li>Self-contained QR displays for URLs, contact details and Wi-Fi credentials</li>
         <li>Exhibition and demo-board signage driven by a small microcontroller</li>
-        <li>Chiptune tones and chords alongside a video display</li>
+        <li>A square-wave tone with the video</li>
       </ul>
     </div>
     <div>
@@ -129,7 +128,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
 
   <figure>
     <div class="fig-scroll">
-    <svg viewBox="0 0 910 350" role="img" aria-label="Functional block diagram: SPI receiver and command decode feed voice period, text RAM and colour registers; the QR renderer reads the codeword stream from text RAM and the Reed-Solomon encoder; the pixel output stage drives VGA and the mixer drives audio.">
+    <svg viewBox="0 0 910 350" role="img" aria-label="Functional block diagram: SPI receiver and command decode feed voice period, text RAM and colour registers; the QR renderer reads the codeword stream from text RAM and the Reed-Solomon encoder; the pixel output stage drives VGA and one square wave drives audio.">
       <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
       <g class="w" marker-end="url(#ar)">
         <path d="M20 55H58"/><path d="M190 55H223"/><path d="M355 55H388"/><path d="M520 55H553"/><path d="M685 55H718"/><path d="M840 55H860"/>
@@ -157,7 +156,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
         <rect class="box" x="225" y="30" width="130" height="50"/><text class="t" x="290" y="51" text-anchor="middle">Command decode</text><text class="d" x="290" y="68" text-anchor="middle">auto-increment</text>
         <rect class="box" x="390" y="30" width="130" height="50"/><text class="t" x="455" y="51" text-anchor="middle">Voice period</text><text class="d" x="455" y="68" text-anchor="middle">11 bit</text>
         <rect class="box" x="555" y="30" width="130" height="50"/><text class="t" x="620" y="51" text-anchor="middle">Voice counters</text><text class="d" x="620" y="68" text-anchor="middle">square wave</text>
-        <rect class="box" x="720" y="30" width="120" height="50"/><text class="t" x="780" y="51" text-anchor="middle">Mixer + ΣΔ</text><text class="d" x="780" y="68" text-anchor="middle">1 bit</text>
+        <rect class="box" x="720" y="30" width="120" height="50"/><text class="t" x="780" y="51" text-anchor="middle">Square wave</text><text class="d" x="780" y="68" text-anchor="middle">one voice</text>
         <rect class="box" x="390" y="140" width="130" height="50"/><text class="t" x="455" y="161" text-anchor="middle">Text RAM</text><text class="d" x="455" y="178" text-anchor="middle">40 × 8 bit</text>
         <rect class="box" x="555" y="140" width="130" height="50"/><text class="t" x="620" y="161" text-anchor="middle">Colour registers</text><text class="d" x="620" y="178" text-anchor="middle">3 × 6 bit</text>
         <rect class="box" x="60" y="250" width="130" height="50"/><text class="t" x="125" y="271" text-anchor="middle">VGA timing</text><text class="d" x="125" y="288" text-anchor="middle">800 × 525</text>
@@ -213,7 +212,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       <tr><td>uo[2], uo[6]</td><td>B1, B0</td><td>Output</td><td>Blue, 2-bit (B1 = MSB)</td></tr>
       <tr><td>uo[3]</td><td>VSYNC</td><td>Output</td><td>Vertical sync, active low</td></tr>
       <tr><td>uo[7]</td><td>HSYNC</td><td>Output</td><td>Horizontal sync, active low</td></tr>
-      <tr><td>uio[7]</td><td>AUDIO</td><td>Output</td><td>1-bit sigma-delta audio. Output enable is always high.</td></tr>
+      <tr><td>uio[7]</td><td>AUDIO</td><td>Output</td><td>Square-wave audio, one voice. Output enable is always high.</td></tr>
       <tr><td>uio[6:0]</td><td>NC</td><td>Input</td><td>Not used. Output enables are low, outputs driven 0.</td></tr>
     </tbody>
   </table>
@@ -507,7 +506,7 @@ CS_n low, 08 00 00, CS_n high
     </tbody>
   </table>
   </div>
-  <p>GDS, precheck and gate-level simulation passed on run 48665070245. The constraint is 39.722 ns, and that is the VGA clock. Slow corners fail setup. On max_ss at 125 °C and 3.0 V the slack is −8.11 ns, TNS −259.60 ns, 59 paths. The worst path starts at <code>enc.state[1]</code>, goes through the pattern decoder shared with the row walk, and ends at a flip-flop: arrival 50.82 ns, required 42.71 ns. A slow part at 25.175 MHz can show a wrong QR module. Typical and fast corners meet the constraint. nom_tt setup slack is +16.66 ns. Hold is met at all nine corners. The smallest hold slack is +0.11 ns. A 320-bit message shift register reached 104% utilisation and did not place. This netlist keeps the text in latches and shifts one byte. The tile is 90.9% full. The previous netlist, a little larger, failed clock-tree legalization by one cell, so another pipeline register on this path was not added. Slew-buffer insertion is disabled because those buffers had no sites. One voice is used for the same reason. Audio runs on <code>clk</code> with a tick enable. The Reed–Solomon register uses one clock gate.</p>
+  <p>GDS, precheck and gate-level simulation passed on run 48665070245. The constraint is 39.722 ns, and that is the VGA clock. Slow corners fail setup. On max_ss at 125 °C and 3.0 V the slack is −8.11 ns, TNS −259.60 ns, 59 paths. The worst path starts at <code>enc.state[1]</code> (one-hot Reed–Solomon state), runs through the codeword-index mux and the 40-byte priority load, and ends at <code>enc.msh[5]</code>. Arrival 50.82 ns, required 42.71 ns. A slow part at 25.175 MHz can show a wrong QR module. Typical and fast corners meet the constraint. nom_tt setup slack is +16.66 ns. Hold is met at all nine corners. The smallest hold slack is +0.11 ns. A 320-bit message shift register reached 104% utilisation and did not place. This netlist keeps the text in latches and shifts one byte. The tile is 90.9% full. The previous netlist, a little larger, failed clock-tree legalization by one cell, so another pipeline register on this path was not added. Slew-buffer insertion is disabled because those buffers had no sites. One voice is used for the same reason. Audio runs on <code>clk</code> with a tick enable. The Reed–Solomon register uses one clock gate.</p>
 </section>
 
 <section id="rev">

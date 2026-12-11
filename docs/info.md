@@ -58,7 +58,7 @@ zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 - Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9% (4,222 cells excluding fill).
 - STA constraint: 39.722 ns (25.175 MHz), which is the VGA clock. Hold met at all 9 corners. The smallest hold slack is +0.11 ns. DRC, LVS and antenna clean. Precheck and gate-level tests passed.
 - Setup: typical and fast corners meet the constraint (nom_tt slack +16.66 ns). All three slow corners miss. Worst is max_ss at 125 °C and 3.0 V, slack −8.11 ns, TNS −259.60 ns, 59 paths. A slow part at 25.175 MHz can show a wrong QR module.
-- The worst max_ss path starts at `enc.state[1]`, runs through the pattern decoder that is shared with the row walk, and ends at a flip-flop. Arrival 50.82 ns, required 42.71 ns.
+- The worst max_ss path starts at `enc.state[1]` (one-hot Reed–Solomon state), through the codeword-index mux and the 40-byte priority load, and ends at `enc.msh[5]`. Arrival 50.82 ns, required 42.71 ns.
 - A full-message shift register did not fit (global placement 104%). The placed netlist keeps the text in latches, shifts one byte, and uses one voice. Adding another pipeline register on that decoder path is the step that previously failed clock-tree legalization by one cell, at this same 90.9% utilisation. Slew repair is off (`PL_RESIZER_MAX_SLEW_MARGIN` 0) because those buffers had no sites. One clock gate remains, on the Reed–Solomon update.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.

@@ -44,6 +44,10 @@ module qr_encoder #(
 
   // Text latches. Data stays at the reset pattern until rst_q rises.
   // Enable uses rst_n only, so the latch closes while D is still the reset value.
+  // Control state takes a copy of that reset. The latch enable and row_disp
+  // stay on rst_n, which is the net the delay cells were hanging off.
+  reg rst_ctl;
+  always @(posedge clk) rst_ctl <= rst_n;
   wire       rst_d = !rst_n || !rst_q;
   reg  [5:0] len;
   reg        we_q, inc_q;
@@ -224,7 +228,7 @@ module qr_encoder #(
   end
 
   always @(posedge clk) begin
-    if (!rst_n) begin
+    if (!rst_ctl) begin
       len        <= DEFAULT_LEN;
       we_q       <= 1'b0;
       inc_q      <= 1'b0;

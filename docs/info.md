@@ -55,23 +55,19 @@ zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
 ## Physical / timing
 
-Commit `cbb845a`, run 48715252787, at 39.722 ns: max_ss setup −8.109 ns
-(arrival 50.82 ns, required 42.71 ns, TNS −259.60 ns, 59 paths), nom_ss −6.363 ns,
-min_ss −5.053 ns, nom_tt +16.66 ns. Hold met, smallest hold slack +0.112 ns.
-The worst path is `enc.state[1]` through the text-byte mux to `enc.msh[5]`.
-The next family is `enc.state[2]` through the shared pattern decoder into
-`enc.row_fill`.
+Commit `391bd37`, run 48762353031, at 39.722 ns: max_ss −7.878 ns (arrival
+50.71 ns, required 42.83 ns, TNS −255.84 ns, 65 paths), nom_ss −6.171 ns,
+min_ss −4.758 ns, nom_tt +16.51 ns. Hold met, smallest hold slack +0.159 ns.
+Precheck and the gate-level test passed. The worst path is `enc.rst_n` through
+delay cells into `spi.first` (−7.878 ns, 42 paths). `enc.len[0]` into `enc.bidx`
+is −5.783 ns. `enc.state[1]` into `enc.ec_shift` is −2.450 ns.
 
-Commit `acf6694`, run 48761874474, is the scan-out change. Precheck and the
-gate-level test passed. Utilisation 88.8% (4,105 cells). At the same 39.722 ns
-period: max_ss −7.171 ns (TNS −220.07 ns, 54 paths), nom_ss −5.623 ns,
-min_ss −4.340 ns, nom_tt +16.80 ns. Hold met, smallest hold slack +0.131 ns.
-The worst max_ss path is `enc.rst_n` through a chain of delay cells.
-`enc.len[0]` is −4.764 ns and `enc.state[1]` is −1.086 ns. Giving the latches
-their own reset flop made the gate-level test see X on the VGA pins and moved
-max_ss to −12.379 ns, so that flop is not in this netlist. The clock stays
-25.175 MHz. One voice. A 29×29 latch picture is about 16,800 sites and the
-core has about 5,500 free, so it does not fit.
+Commit `e52176b`, run 48765714933, moved the FSM onto a second reset flop.
+That placed, but max_ss went to −12.379 ns (nom_ss −9.950 ns, min_ss −7.935 ns,
+path `enc.state[0]`) and the gate-level test saw X. This netlist instead gives
+the text latches their own enable flop and clears the EC register from a flop,
+and the pad byte no longer loads `len[0]`. Slack for this netlist is not
+measured yet. One voice. The clock stays 25.175 MHz.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

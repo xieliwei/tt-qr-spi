@@ -66,8 +66,13 @@
 
   "FP_PDN_VPITCH": 38.87,
 
-  "//": "Clock",
+  "//": "Clock. The Reed-Solomon gate is 120 sinks. CTS legalization missed by one cell with root clkbuf_16 (run 48711077865). Keep the branch and root buffers at the two smallest clock cells.",
   "RUN_CTS": 1,
+  "CTS_ROOT_BUFFER": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2",
+  "CTS_CLK_BUFFERS": [
+    "gf180mcu_fd_sc_mcu7t5v0__clkbuf_1",
+    "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+  ],
 
   "//": "Don't generate power rings",
   "FP_PDN_MULTILAYER": 0,

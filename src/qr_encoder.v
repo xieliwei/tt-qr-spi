@@ -6,8 +6,8 @@
 // mux into an 8-bit shifter. The bit sent to the row builder is that
 // shifter's top flip-flop. The builder walks placement order into a 29-bit
 // row. VGA rotates that row once per symbol column; 29 columns bring it
-// back for the next scanline. The walk runs in horizontal blank and uses
-// its own function-module check, separate from the pixel decoder.
+// back for the next scanline. The walk runs in horizontal blank and reuses
+// the pixel pattern decoder.
 //
 // EC codewords are computed during vertical blanking after a text commit.
 module qr_encoder #(
@@ -28,6 +28,10 @@ module qr_encoder #(
     input  wire [5:0] qy,
     input  wire [3:0] sx,
     input  wire [3:0] sy,
+    input  wire       mod_func,
+    output wire       walk_en,
+    output wire [4:0] walk_r,
+    output wire [4:0] walk_c,
     output wire       sym_bit
 );
   localparam N_EC   = 15;
@@ -98,15 +102,11 @@ module qr_encoder #(
   wire [4:0] wc  = right - {4'b0, j};
   wire [4:0] wr  = up ? (5'd28 - vert) : vert;
 
-  // Function modules are skipped while the row is filled. This check is
-  // local so the pixel decoder does not sit on the fill path.
-  wire mod_func;
-  qr_mod_hit walk_hit (
-      .r(wr),
-      .c(wc),
-      .is_func(mod_func)
-  );
+  // Walk only in horizontal blank, while the pixel decoder is free.
   wire walking   = (state == S_FILL) && (pix_x >= 10'd640);
+  assign walk_en = walking;
+  assign walk_r  = wr;
+  assign walk_c  = wc;
   wire fill_take = walking && !mod_func;
   wire take      = rs_take || fill_take;
   wire ec_rot    = fill_take && in_ec;

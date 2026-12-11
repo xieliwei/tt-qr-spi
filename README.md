@@ -4,7 +4,7 @@
 
 Tiny Tapeout project (GF180MCU, 1x2 tiles). Text sent over SPI (up to 40 characters) is
 encoded on chip as a version 3 QR code and displayed over VGA (TinyVGA Pmod), with
-programmable colours and a square-wave voice on `uio[7]`.
+programmable colours and four square-wave voices mixed on `uio[7]`.
 
 - [Project documentation](docs/info.md)
 - [Datasheet](docs/datasheet/datasheet.html) (source: `docs/datasheet/datasheet_src.html`, build with `python docs/datasheet/build.py`)

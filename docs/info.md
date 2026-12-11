@@ -5,23 +5,19 @@ byte mode, mask 0, up to 40 characters) and shown on a 640x480 VGA display
 (25.175 MHz clock, 60 Hz refresh). Each module is 12 x 12 pixels, with a 4-module quiet
 zone. The dark, light and background colours are programmable.
 
-25.175 MHz is the VGA pixel clock and the clock used in simulation. Scan-out
-shifts a cached 29-bit row that already contains the function pattern, the mask
-and the data bit. Building one row walks the symbol twice per module (classify,
-then paint) and then paints column 6, about 1,200 clocks. The beam spends 9,600
-clocks on each module row.
-
-Text is stored in a latch RAM. A counter flop selects the byte that loads the
-shifter. Reed-Solomon runs in vertical blank after a text commit. Placement then
-walks one module at a time on its own pattern decoder. A new code is shown from
-the next frame.
+The characters are stored in a latch RAM. Mode, length, terminator and pad bits are
+generated on read. Function patterns, the mask and the codeword bit index come from
+the beam position, three clocks ahead of the pixel. The 15 Reed-Solomon EC codewords
+are computed during vertical blanking after each text write, so a new code is shown
+from the next frame.
 
 After reset the display shows `tinytapeout.com`. Hold `rst_n` low for at least
 10 clocks with `clk` running. FSMs, counters, SPI, colours, text RAM and audio
 return to a defined idle; the pixel pipeline fills from the reset counters
 within a few clocks.
 
-One square-wave voice goes to `uio[7]`. A two-voice mix still left detailed placement 21 cells short, so there is no mixer. Frequency is `f = 7 * f_clk / (1600 * (P + 1))` Hz for an 11-bit
+Four square-wave voices are mixed and output on `uio[7]` as a 1-bit sigma-delta
+stream. Voice frequency is `f = 7 * f_clk / (1600 * (P + 1))` Hz for an 11-bit
 period register P (`≈ 220281 / (2 * (P + 1))` at 25.175 MHz); P = 0 turns the
 voice off.
 
@@ -33,7 +29,7 @@ The first byte after CS_n falls is the command.
 | Command | Data |
 |---------|------|
 | `0x00` | Colour registers, auto-increment: dark, light, background. Bits [5:0] = RRGGBB. |
-| `0x08` | Voice period: `0x08` = P[10:8], `0x09` = P[7:0]. |
+| `0x08` | Voice periods, auto-increment: `0x08+2v` = P[10:8], `0x09+2v` = P[7:0], v = 0 to 3. |
 | `0x80` | Text, up to 40 bytes. Extra bytes are ignored. |
 
 Defaults: dark `000000`, light `111111`, background `000110`, voices off.
@@ -42,7 +38,7 @@ Examples:
 
 - `80 48 45 4C 4C 4F`: text "HELLO"
 - `00 30 0F 00`: red on cyan, black background
-- `08 00 F9`: A4 (P = 249)
+- `08 00 F9 00 A6 00 D1 01 18`: A4, E5, C5, G4 (P = 249, 166, 209, 280)
 
 ## How to test
 
@@ -53,27 +49,16 @@ The cocotb testbench (`test/`) sends text and colours, captures VGA frames, comp
 every module with the reference model `test/qr_model.py` and decodes each frame with
 zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
-## Physical / timing
+## Physical / timing (GDS commit `401519f`, run 48839614908)
 
-Commit `391bd37`, run 48762353031, at 39.722 ns: max_ss −7.878 ns (arrival
-50.71 ns, required 42.83 ns, TNS −255.84 ns, 65 paths), nom_ss −6.171 ns,
-min_ss −4.758 ns, nom_tt +16.51 ns. Hold met, smallest hold slack +0.159 ns.
-Precheck and the gate-level test passed. The worst path is `enc.rst_n` through
-delay cells into `spi.first` (−7.878 ns, 42 paths). `enc.len[0]` into `enc.bidx`
-is −5.783 ns. `enc.state[1]` into `enc.ec_shift` is −2.450 ns.
-
-Commit `690df17`, run 48768589355, copied reset for SPI and the control
-flops. It placed. max_ss −9.420 ns (TNS −148.84 ns, 33 paths), nom_ss −6.554 ns,
-min_ss −4.464 ns, nom_tt +16.57 ns. Hold met, smallest hold slack +0.111 ns.
-The worst path is `enc.bidx[1]` into `enc.msh[1]`. `enc.state[0]` into
-`enc.row_fill` is −7.224 ns. The gate-level test saw X. Adding two more reset
-flops (`1390646`) missed clock-tree legalization by 4 cells and was reverted.
-Commit `0269e13`, run 48772984887: max_ss −3.647 ns, nom_ss −1.681 ns,
-min_ss −0.010 ns, hold +0.078 ns. Precheck passed. The gate-level test saw X
-on `uo_out` at the first frame sample. `dark_q` had no reset, and the row
-write uses it whenever `walk_ph` is set. `func_q`, `hsync_d` and `vsync_d`
-reset to 0 here. Slack for this build is not measured yet. One voice. The
-clock stays 25.175 MHz. Setup at 25.175 MHz is still not closed.
+- Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 86.6% (3,873 cells excluding fill).
+- Constraint: 39.722 ns (25.175 MHz). Setup and hold are met at all 9 corners, with no violating paths.
+- Setup slack: max_ss +7.14 ns, nom_ss +8.37 ns, min_ss +9.38 ns (125 °C, 3.0 V); nom_tt +23.79 ns.
+- Hold slack: smallest +0.17 ns (min_ff, −40 °C, 3.6 V).
+- Critical path on max_ss: `enc.k[0]` through the codeword-bit mux into the bit register (arrival 35.53 ns, required 42.67 ns).
+- Static timing covers the flip-flop paths. The 382 latches (text, colours, voice periods) are loaded by a one-clock write strobe and are not timed by the flow.
+- DRC, LVS and antenna clean. Precheck and the gate-level test passed.
+- Buffer repair is not allowed to use the delay cells (`dly*`). With them, the same netlist missed slow-corner setup by several nanoseconds.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

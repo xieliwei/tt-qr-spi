@@ -3,7 +3,7 @@ project:
   title:        "SPI QR Code Generator"      # Project title
   author:       "xieliwei"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "QR version 3 (40 bytes), VGA and one square-wave voice over SPI at 25.175 MHz"      # One line description of what your project does
+  description:  "QR version 3 (40 bytes), VGA and four square-wave voices over SPI at 25.175 MHz"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     25175000       # 640x480 at 60 Hz. Demo board uses this when the design is selected.
 

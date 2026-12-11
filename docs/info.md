@@ -62,12 +62,15 @@ Precheck and the gate-level test passed. The worst path is `enc.rst_n` through
 delay cells into `spi.first` (−7.878 ns, 42 paths). `enc.len[0]` into `enc.bidx`
 is −5.783 ns. `enc.state[1]` into `enc.ec_shift` is −2.450 ns.
 
-Commit `e52176b`, run 48765714933, moved the FSM onto a second reset flop.
-That placed, but max_ss went to −12.379 ns (nom_ss −9.950 ns, min_ss −7.935 ns,
-path `enc.state[0]`) and the gate-level test saw X. This netlist instead gives
-the text latches their own enable flop and clears the EC register from a flop,
-and the pad byte no longer loads `len[0]`. Slack for this netlist is not
-measured yet. One voice. The clock stays 25.175 MHz.
+Commit `690df17`, run 48768589355, copied reset for SPI and the control
+flops. It placed. max_ss −9.420 ns (TNS −148.84 ns, 33 paths), nom_ss −6.554 ns,
+min_ss −4.464 ns, nom_tt +16.57 ns. Hold met, smallest hold slack +0.111 ns.
+The worst path is `enc.bidx[1]` into `enc.msh[1]`. `enc.state[0]` into
+`enc.row_fill` is −7.224 ns. The gate-level test saw X. Adding two more reset
+flops (`1390646`) missed clock-tree legalization by 4 cells and was reverted.
+This netlist keeps that placed reset copy, balances the byte-select OR, and
+writes the row from `walk_ph` so the write does not wait on `state`. Slack for
+that change is not measured yet. One voice. The clock stays 25.175 MHz.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

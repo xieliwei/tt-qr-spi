@@ -44,6 +44,10 @@ module qr_encoder #(
 
   // Text latches. Data stays at the reset pattern until rst_q rises.
   // Enable uses rst_n only, so the latch closes while D is still the reset value.
+  // Control state takes a copy of that reset. The latch enable and row_disp
+  // stay on rst_n, which is the net the delay cells were hanging off.
+  reg rst_ctl;
+  always @(posedge clk) rst_ctl <= rst_n;
   wire       rst_d = !rst_n || !rst_q;
   reg  [5:0] len;
   reg        we_q, inc_q;
@@ -78,8 +82,8 @@ module qr_encoder #(
   reg [7:0]  sh, msh;
   // Byte-mux select. A flop, so the 40-way text mux does not wait on k.
   reg [5:0]  bidx;
-  // Walk is two cycles. func_q and dark_q are captured the cycle before they
-  // are used. walk_ph resets to 0, so those two have no reset pin.
+  // Walk is two cycles. The row write uses dark_q whenever walk_ph is set,
+  // so both pipes reset to 0. An X here is the VGA word.
   reg        walk_ph, col6;
   reg        func_q, dark_q;
   // phase==8 is known while phase==7, so the EC write mux does not wait on
@@ -137,14 +141,17 @@ module qr_encoder #(
           assign e[gi] = 8'h00;
         end
       end
-      assign grp[gj] = e[0] | e[1] | e[2] | e[3] | e[4] | e[5] | e[6] | e[7];
+      wire [7:0] p0 = e[0] | e[1];
+      wire [7:0] p1 = e[2] | e[3];
+      wire [7:0] p2 = e[4] | e[5];
+      wire [7:0] p3 = e[6] | e[7];
+      assign grp[gj] = (p0 | p1) | (p2 | p3);
     end
   endgenerate
-  wire [7:0] rd_byte = (bidx[5:3] == 3'd0) ? grp[0]
-                     : (bidx[5:3] == 3'd1) ? grp[1]
-                     : (bidx[5:3] == 3'd2) ? grp[2]
-                     : (bidx[5:3] == 3'd3) ? grp[3]
-                     : grp[4];
+  wire [7:0] grp_lo  = bidx[3] ? grp[1] : grp[0];
+  wire [7:0] grp_hi  = bidx[3] ? grp[3] : grp[2];
+  wire [7:0] grp_mid = bidx[4] ? grp_hi : grp_lo;
+  wire [7:0] rd_byte = bidx[5] ? grp[4] : grp_mid;
 
   wire [7:0] len8    = {2'b00, len};
   wire [7:0] pad     = k[3] ^ len[0] ? 8'h11 : 8'hEC;
@@ -224,7 +231,7 @@ module qr_encoder #(
   end
 
   always @(posedge clk) begin
-    if (!rst_n) begin
+    if (!rst_ctl) begin
       len        <= DEFAULT_LEN;
       we_q       <= 1'b0;
       inc_q      <= 1'b0;
@@ -247,6 +254,8 @@ module qr_encoder #(
       bidx       <= 6'd0;
       walk_ph    <= 1'b0;
       col6       <= 1'b0;
+      func_q     <= 1'b0;
+      dark_q     <= 1'b0;
       do_rs      <= 1'b0;
       ec_pulse   <= 1'b1;
     end else begin
@@ -271,6 +280,9 @@ module qr_encoder #(
           text_open <= 1'b0;
           dirty     <= 1'b1;
         end
+        // walk_ph is only set while filling, so this write does not wait on state.
+        if (walk_ph && col6)             row_fill[6]  <= dark_q;
+        else if (walk_ph && (wr == brow)) row_fill[wc] <= dark_q;
 
         case (state)
           S_RS: begin
@@ -291,7 +303,6 @@ module qr_encoder #(
           end
           S_FILL: begin
             if (walk_ph && col6) begin
-              row_fill[6] <= dark_q;
               walk_ph    <= 1'b0;
               col6       <= 1'b0;
               state      <= S_IDLE;
@@ -299,7 +310,6 @@ module qr_encoder #(
               held_row   <= brow;
               need_fill  <= 1'b0;
             end else if (walk_ph) begin
-              if (wr == brow) row_fill[wc] <= dark_q;
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))

@@ -55,36 +55,25 @@ zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
 ## Physical / timing
 
-Commit `cbb845a`, run 48715252787, at 39.722 ns: max_ss setup −8.109 ns
-(arrival 50.82 ns, required 42.71 ns, TNS −259.60 ns, 59 paths), nom_ss −6.363 ns,
-min_ss −5.053 ns, nom_tt +16.66 ns. Hold met, smallest hold slack +0.112 ns.
-The worst path is `enc.state[1]` through the text-byte mux to `enc.msh[5]`.
-The next family is `enc.state[2]` through the shared pattern decoder into
-`enc.row_fill`.
+Commit `391bd37`, run 48762353031, at 39.722 ns: max_ss −7.878 ns (arrival
+50.71 ns, required 42.83 ns, TNS −255.84 ns, 65 paths), nom_ss −6.171 ns,
+min_ss −4.758 ns, nom_tt +16.51 ns. Hold met, smallest hold slack +0.159 ns.
+Precheck and the gate-level test passed. The worst path is `enc.rst_n` through
+delay cells into `spi.first` (−7.878 ns, 42 paths). `enc.len[0]` into `enc.bidx`
+is −5.783 ns. `enc.state[1]` into `enc.ec_shift` is −2.450 ns.
 
-Commit `acf6694`, run 48761874474, is the scan-out change. Precheck and the
-gate-level test passed. Utilisation 88.8% (4,105 cells). At the same 39.722 ns
-period: max_ss −7.171 ns (TNS −220.07 ns, 54 paths), nom_ss −5.623 ns,
-min_ss −4.340 ns, nom_tt +16.80 ns. Hold met, smallest hold slack +0.131 ns.
-The worst max_ss path is `enc.rst_n` through a chain of delay cells into
-`spi.first` (fanout about 223). `enc.len[0]` is −4.764 ns and `enc.state[1]`
-is −1.086 ns. Giving the latches their own reset flop made the gate-level
-test see X on the VGA pins and moved max_ss to −12.379 ns, so the latches
-stay on `rst_s`. A same-cycle copy of that flop was merged, or the gate-level
-test saw X around 16.8 ms, and was removed.
-
-Commit `88fd3d7`, run 48786595143, qualifies `spi.first` from `spi.u_rst_first`.
-That flop's D is `rst_s` and it is its own module, so Yosys did not fold it
-into `rst_q`. The text latches stay on `rst_s`/`rst_q`. Precheck and the
-gate-level test passed. At 39.722 ns: max_ss −6.914 ns (TNS −261.17 ns),
-nom_ss −5.349 ns, min_ss −4.069 ns, nom_tt +17.12 ns. Hold met, smallest
-max_ss hold slack +1.186 ns. The worst path is still `enc.rst_n` through
-delay cells, now into the voice counter `synth.sq[0]` (fanout about 222).
-`enc.bidx[0]` is about −6.2 ns. Capping hold-buffer insertion (`0c1844a`,
-run 48787591366) moved max_ss to −10.299 ns and the gate-level test saw X
-on the VGA pins, so that build is not kept. One voice. The clock stays
-25.175 MHz. A 29×29 latch picture is about 16,800 sites and the core has
-about 5,500 free, so it does not fit.
+Commit `690df17`, run 48768589355, copied reset for SPI and the control
+flops. It placed. max_ss −9.420 ns (TNS −148.84 ns, 33 paths), nom_ss −6.554 ns,
+min_ss −4.464 ns, nom_tt +16.57 ns. Hold met, smallest hold slack +0.111 ns.
+The worst path is `enc.bidx[1]` into `enc.msh[1]`. `enc.state[0]` into
+`enc.row_fill` is −7.224 ns. The gate-level test saw X. Adding two more reset
+flops (`1390646`) missed clock-tree legalization by 4 cells and was reverted.
+Commit `0269e13`, run 48772984887: max_ss −3.647 ns, nom_ss −1.681 ns,
+min_ss −0.010 ns, hold +0.078 ns. Precheck passed. The gate-level test saw X
+on `uo_out` at the first frame sample. `dark_q` had no reset, and the row
+write uses it whenever `walk_ph` is set. `func_q`, `hsync_d` and `vsync_d`
+reset to 0 here. Slack for this build is not measured yet. One voice. The
+clock stays 25.175 MHz. Setup at 25.175 MHz is still not closed.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

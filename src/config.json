@@ -64,8 +64,13 @@
 
   "FP_PDN_VPITCH": 38.87,
 
-  "//": "Clock",
+  "//": "Clock. CTS legalization missed by 4 cells on run 48756086043. The root buffer stays at clkbuf_2, same as the Reed-Solomon gate fix.",
   "RUN_CTS": 1,
+  "CTS_ROOT_BUFFER": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2",
+  "CTS_CLK_BUFFERS": [
+    "gf180mcu_fd_sc_mcu7t5v0__clkbuf_1",
+    "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
+  ],
 
   "//": "Don't generate power rings",
   "FP_PDN_MULTILAYER": 0,

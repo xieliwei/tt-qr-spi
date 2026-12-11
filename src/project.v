@@ -31,12 +31,10 @@ module tt_um_qr_spi(
   localparam [9:0] QY0 = 10'd18;
   localparam [5:0] QN  = 6'd37;
 
-  reg rst_s, rst_q, rst_spi;
+  reg rst_s, rst_q;
   always @(posedge clk) begin
-    rst_s   <= rst_n;
-    rst_q   <= rst_s;
-    // Samples rst_s, not the pin, so it is a different flop from rst_s.
-    rst_spi <= rst_s;
+    rst_s <= rst_n;
+    rst_q <= rst_s;
   end
 
   wire hsync, vsync, video_active;
@@ -56,7 +54,7 @@ module tt_um_qr_spi(
   wire [7:0] spi_byte;
 
   spi_slave spi(
-    .clk(clk), .rst_n(rst_spi),
+    .clk(clk), .rst_n(rst_s),
     .cs_n(ui_in[0]), .sck(ui_in[1]), .mosi(ui_in[2]),
     .byte_valid(spi_valid), .byte_out(spi_byte), .first(spi_first), .cs_rise(spi_end)
   );

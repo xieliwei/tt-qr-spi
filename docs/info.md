@@ -67,10 +67,10 @@ passed, but the clock tree is only `clkbuf_2`. max_ss setup is −23.010 ns
 (arrival 67.81 ns, required 44.80 ns, TNS −602.96 ns, 126 paths), nom_ss −19.325 ns,
 min_ss −16.245 ns, nom_tt +10.48 ns. Hold still meets; the smallest hold slack
 is +0.030 ns. That worst path starts at `enc.bidx[0]` and ends at `enc.msh[6]`.
-The byte select is five groups of eight, not a 40-deep chain. The
-Reed-Solomon clock-gate enable is a flip-flop, so reset does not have to race
-that gate. One voice remains. Post-route slack for this netlist is whatever
-the next GDS report measures.
+The byte select is five groups of eight, not a 40-deep chain, and the clock
+buffers are the default ones from the −8.109 ns run. The Reed-Solomon
+clock-gate enable is a flip-flop. One voice remains. Slack for this combination
+has not been measured yet.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

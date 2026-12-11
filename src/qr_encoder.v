@@ -78,6 +78,9 @@ module qr_encoder #(
   reg [7:0]  sh, msh;
   // Byte-mux select. A flop, so the 40-way text mux does not wait on k.
   reg [5:0]  bidx;
+  // Copies of bidx[0] and bidx[2] for the byte mux only. The counter's
+  // own bits pick up hold-delay cells on the way to the shifter.
+  reg        bsel0, bsel2;
   // Walk is two cycles. func_q and dark_q are captured the cycle before they
   // are used. walk_ph resets to 0, so those two have no reset pin.
   reg        walk_ph, col6;
@@ -132,19 +135,22 @@ module qr_encoder #(
       wire [7:0] e [0:7];
       for (gi = 0; gi < 8; gi = gi + 1) begin : g_e
         if ((8*gj + gi) < MAX_LEN) begin : g_hit
-          assign e[gi] = (bidx[2:0] == gi[2:0]) ? chars[8*(MAX_LEN-1-(8*gj+gi)) +: 8] : 8'h00;
+          assign e[gi] = ({bsel2, bidx[1], bsel0} == gi[2:0]) ? chars[8*(MAX_LEN-1-(8*gj+gi)) +: 8] : 8'h00;
         end else begin : g_pad
           assign e[gi] = 8'h00;
         end
       end
-      assign grp[gj] = e[0] | e[1] | e[2] | e[3] | e[4] | e[5] | e[6] | e[7];
+      wire [7:0] p0 = e[0] | e[1];
+      wire [7:0] p1 = e[2] | e[3];
+      wire [7:0] p2 = e[4] | e[5];
+      wire [7:0] p3 = e[6] | e[7];
+      assign grp[gj] = (p0 | p1) | (p2 | p3);
     end
   endgenerate
-  wire [7:0] rd_byte = (bidx[5:3] == 3'd0) ? grp[0]
-                     : (bidx[5:3] == 3'd1) ? grp[1]
-                     : (bidx[5:3] == 3'd2) ? grp[2]
-                     : (bidx[5:3] == 3'd3) ? grp[3]
-                     : grp[4];
+  wire [7:0] grp_lo  = bidx[3] ? grp[1] : grp[0];
+  wire [7:0] grp_hi  = bidx[3] ? grp[3] : grp[2];
+  wire [7:0] grp_mid = bidx[4] ? grp_hi : grp_lo;
+  wire [7:0] rd_byte = bidx[5] ? grp[4] : grp_mid;
 
   wire [7:0] len8    = {2'b00, len};
   wire [7:0] pad     = k[3] ^ len[0] ? 8'h11 : 8'hEC;
@@ -245,6 +251,8 @@ module qr_encoder #(
       held_row   <= 5'd0;
       row_fill   <= 29'd0;
       bidx       <= 6'd0;
+      bsel0      <= 1'b0;
+      bsel2      <= 1'b0;
       walk_ph    <= 1'b0;
       col6       <= 1'b0;
       do_rs      <= 1'b0;
@@ -261,6 +269,8 @@ module qr_encoder #(
         held_valid <= 1'b0;
         dirty      <= 1'b0;
         bidx       <= 6'd0;
+        bsel0      <= 1'b0;
+        bsel2      <= 1'b0;
         walk_ph    <= 1'b0;
         col6       <= 1'b0;
         do_rs      <= 1'b0;
@@ -271,6 +281,8 @@ module qr_encoder #(
           text_open <= 1'b0;
           dirty     <= 1'b1;
         end
+        if (walk_ph && col6)              row_fill[6]  <= dark_q;
+        else if (walk_ph && (wr == brow)) row_fill[wc] <= dark_q;
 
         case (state)
           S_RS: begin
@@ -291,7 +303,6 @@ module qr_encoder #(
           end
           S_FILL: begin
             if (walk_ph && col6) begin
-              row_fill[6] <= dark_q;
               walk_ph    <= 1'b0;
               col6       <= 1'b0;
               state      <= S_IDLE;
@@ -299,7 +310,6 @@ module qr_encoder #(
               held_row   <= brow;
               need_fill  <= 1'b0;
             end else if (walk_ph) begin
-              if (wr == brow) row_fill[wc] <= dark_q;
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
@@ -335,6 +345,8 @@ module qr_encoder #(
               rk      <= 10'd0;
               sh      <= 8'd0;
               bidx    <= 6'd0;
+              bsel0   <= 1'b0;
+              bsel2   <= 1'b0;
               walk_ph <= 1'b0;
             end else if (need_fill && ec_valid && !held_valid) begin
               state    <= S_FILL;
@@ -344,12 +356,18 @@ module qr_encoder #(
               fk       <= 10'd0;
               row_fill <= 29'd0;
               bidx     <= 6'd0;
+              bsel0    <= 1'b0;
+              bsel2    <= 1'b0;
               walk_ph  <= 1'b0;
               col6     <= 1'b0;
             end
           end
         endcase
-        if (load_msh) bidx <= bidx + 6'd1;
+        if (load_msh) begin
+          bidx  <= bidx + 6'd1;
+          bsel0 <= ~bidx[0];
+          bsel2 <= bidx[2] ^ &bidx[1:0];
+        end
         do_rs    <= (state == S_RS) && (phase == 4'd7);
         ec_pulse <= arm_clear || ((state == S_RS) && (phase == 4'd7)) || arm_rot;
 

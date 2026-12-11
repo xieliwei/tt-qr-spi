@@ -31,10 +31,15 @@ module tt_um_qr_spi(
   localparam [9:0] QY0 = 10'd18;
   localparam [5:0] QN  = 6'd37;
 
-  reg rst_s, rst_q;
+  // keep stops Yosys merging rst_spi into rst_s. On run 48772984887 that
+  // merge put a 26 ns delay chain on the way to spi.first.
+  (* keep *) reg rst_s;
+  reg rst_q;
+  (* keep *) reg rst_spi;
   always @(posedge clk) begin
-    rst_s <= rst_n;
-    rst_q <= rst_s;
+    rst_s   <= rst_n;
+    rst_q   <= rst_s;
+    rst_spi <= rst_n;
   end
 
   wire hsync, vsync, video_active;
@@ -54,7 +59,7 @@ module tt_um_qr_spi(
   wire [7:0] spi_byte;
 
   spi_slave spi(
-    .clk(clk), .rst_n(rst_s),
+    .clk(clk), .rst_n(rst_spi),
     .cs_n(ui_in[0]), .sck(ui_in[1]), .mosi(ui_in[2]),
     .byte_valid(spi_valid), .byte_out(spi_byte), .first(spi_first), .cs_rise(spi_end)
   );

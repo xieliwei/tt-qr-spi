@@ -1,24 +1,21 @@
 `default_nettype none
 
-// QR version 3 function-pattern class bits (29 x 29), mask 0.
-// The comparisons are parallel. The format-bit mux is not in this cloud:
-// the encoder registers these flags and paints the module on the next clock.
+// QR version 3 function patterns (29 x 29), mask 0.
+// Data bits are not decoded here. The encoder walks placement order and
+// shifts them out one bit at a time.
 module qr_render (
     input  wire [4:0] r,
     input  wire [4:0] c,
-    output wire       finder,
-    output wire       finder_dark,
-    output wire       dark_mod,
-    output wire       is_fmt,
-    output wire [3:0] fi,
-    output wire       align,
-    output wire       align_dark,
-    output wire       timing,
-    output wire       timing_dark,
+    output reg        is_func,
+    output reg        func_dark,
     output wire       mask
 );
-  wire       f_tl = (r < 5'd8)  && (c < 5'd8);
-  wire       f_tr = (r < 5'd8)  && (c >= 5'd21);
+  // Format information: ECC L, mask 0
+  localparam [14:0] FORMAT = 15'h77c4;
+
+  // Finder patterns and separators
+  wire       f_tl = (r < 5'd8)   && (c < 5'd8);
+  wire       f_tr = (r < 5'd8)   && (c >= 5'd21);
   wire       f_bl = (r >= 5'd21) && (c < 5'd8);
   wire [4:0] r_flip = 5'd28 - r;
   wire [4:0] c_flip = 5'd28 - c;
@@ -26,27 +23,36 @@ module qr_render (
   wire [2:0] lc = f_tr ? c_flip[2:0] : c[2:0];
   wire       f_ring = (lr == 3'd0) || (lr == 3'd6) || (lc == 3'd0) || (lc == 3'd6);
   wire       f_core = (lr >= 3'd2) && (lr <= 3'd4) && (lc >= 3'd2) && (lc <= 3'd4);
+  wire       f_dark = (lr != 3'd7) && (lc != 3'd7) && (f_ring || f_core);
 
-  assign finder      = f_tl || f_tr || f_bl;
-  assign finder_dark = (lr != 3'd7) && (lc != 3'd7) && (f_ring || f_core);
+  // Format information
+  reg       is_fmt;
+  reg [3:0] fi;
+  always @* begin
+    is_fmt = 1'b1;
+    fi     = 4'd0;
+    if (c == 5'd8 && r <= 5'd8 && r != 5'd6)      fi = (r < 5'd6) ? r[3:0] : r[3:0] - 4'd1;
+    else if (r == 5'd8 && c <= 5'd7 && c != 5'd6) fi = (c == 5'd7) ? 4'd8 : 4'd14 - c[3:0];
+    else if (r == 5'd8 && c >= 5'd21)             fi = c_flip[3:0];
+    else if (c == 5'd8 && r >= 5'd22)             fi = r[3:0] - 4'd14;
+    else                                          is_fmt = 1'b0;
+  end
 
-  wire fmt_a = (c == 5'd8) && (r <= 5'd8) && (r != 5'd6);
-  wire fmt_b = (r == 5'd8) && (c <= 5'd7) && (c != 5'd6);
-  wire fmt_c = (r == 5'd8) && (c >= 5'd21);
-  wire fmt_d = (c == 5'd8) && (r >= 5'd22);
-  wire [3:0] fi_a = (r < 5'd6) ? r[3:0] : (r[3:0] - 4'd1);
-  wire [3:0] fi_b = (c == 5'd7) ? 4'd8 : (4'd14 - c[3:0]);
-  wire [3:0] fi_c = c_flip[3:0];
-  wire [3:0] fi_d = r[3:0] - 4'd14;
+  // Alignment pattern, centre (22, 22)
+  wire a_in   = (r >= 5'd20) && (r <= 5'd24) && (c >= 5'd20) && (c <= 5'd24);
+  wire a_dark = (r == 5'd20) || (r == 5'd24) || (c == 5'd20) || (c == 5'd24) || (r == 5'd22 && c == 5'd22);
 
-  assign is_fmt = fmt_a | fmt_b | fmt_c | fmt_d;
-  assign fi     = fmt_a ? fi_a : fmt_b ? fi_b : fmt_c ? fi_c : fi_d;
+  always @* begin
+    is_func   = 1'b1;
+    func_dark = 1'b0;
+    if (f_tl || f_tr || f_bl)          func_dark = f_dark;
+    else if (r == 5'd21 && c == 5'd8)  func_dark = 1'b1;
+    else if (is_fmt)                   func_dark = FORMAT[fi];
+    else if (a_in)                     func_dark = a_dark;
+    else if (r == 5'd6)                func_dark = ~c[0];
+    else if (c == 5'd6)                func_dark = ~r[0];
+    else                               is_func   = 1'b0;
+  end
 
-  assign dark_mod    = (r == 5'd21) && (c == 5'd8);
-  assign align       = (r >= 5'd20) && (r <= 5'd24) && (c >= 5'd20) && (c <= 5'd24);
-  assign align_dark  = (r == 5'd20) || (r == 5'd24) || (c == 5'd20) || (c == 5'd24)
-                    || ((r == 5'd22) && (c == 5'd22));
-  assign timing      = (r == 5'd6) || (c == 5'd6);
-  assign timing_dark = (r == 5'd6) ? ~c[0] : ~r[0];
-  assign mask        = ~(r[0] ^ c[0]);
+  assign mask = ~(r[0] ^ c[0]);
 endmodule

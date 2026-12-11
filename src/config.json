@@ -23,10 +23,10 @@
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
 
-  "//": "Negative margin loosens the slew and cap limits so repair_design does not",
-  "//": "insert the buffer tree that detailed placement cannot legalize.",
-  "PL_RESIZER_MAX_SLEW_MARGIN": -50,
-  "PL_RESIZER_MAX_CAP_MARGIN": -50,
+  "//": "The 1x2 tile has no empty sites for the default 20% slew and cap buffers.",
+  "//": "OpenROAD rejects a negative margin. 0 is the library limit.",
+  "PL_RESIZER_MAX_SLEW_MARGIN": 0,
+  "PL_RESIZER_MAX_CAP_MARGIN": 0,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,

@@ -76,10 +76,23 @@ module qr_encoder #(
     end
   endgenerate
 
+  // Binary encoding. One-hot added a third flop and put S_RS on the byte-mux select.
+  (* fsm_encoding = "none" *)
   reg [1:0]  state;
   reg [3:0]  phase;
   reg [9:0]  rk, fk;
   reg [7:0]  sh, msh;
+  // Which text byte the shifter loads next. A flop, so the byte mux does not
+  // wait on the k comparator.
+  reg [5:0]  bidx;
+  // Walk is two cycles: decode, then use the registered function bit.
+  // func_q is a datapath pipe. It is written the cycle before walk_ph is
+  // read, and walk_ph resets to 0, so func_q has no reset pin.
+  reg        walk_ph;
+  reg        func_q;
+  // phase==8 is known one cycle ahead (phase==7). Two copies so the EC
+  // write-select is not one net into all 120 flops. keep stops a merge.
+  (* keep *) reg do_rs0, do_rs1;
   reg [4:0]  right, vert;
   reg        j;
   reg        dirty, ec_valid, need_fill, held_valid;
@@ -100,9 +113,12 @@ module qr_encoder #(
   wire [4:0] wr  = up ? (5'd28 - vert) : vert;
 
   // Walk only in horizontal blank so the pixel pattern decoder can be reused.
+  // Decode on one blank cycle, write the row on the next. The function bit
+  // is then a flop, and the row flops are not on the decoder.
   wire walking   = (state == S_FILL) && (pix_x >= 10'd640);
-  wire fill_take = walking && !mod_func;
-  assign walk_en = walking;
+  wire consume   = (state == S_FILL) && walk_ph;
+  wire fill_take = consume && !func_q;
+  assign walk_en = walking && !walk_ph;
   assign walk_r  = wr;
   assign walk_c  = wc;
   wire take      = rs_take || fill_take;
@@ -110,15 +126,42 @@ module qr_encoder #(
   wire last_pos  = (right == 5'd1) && (vert == 5'd28) && (j == 1'b1);
 
   // Next message byte, loaded on the clock before its first bit is used.
-  wire        load_msh = take && ((k == 10'd11) || (in_msg && (kk[2:0] == 3'd7) && ((k + 10'd1) < end_chars)));
-  wire [5:0]  load_idx = (k == 10'd11) ? 6'd0 : (kk[8:3] + 6'd1);
-  reg  [7:0]  rd_byte;
-  integer     ii;
-  always @* begin
-    rd_byte = 8'h00;
-    for (ii = 0; ii < MAX_LEN; ii = ii + 1)
-      if (load_idx == ii[5:0]) rd_byte = chars[8*(MAX_LEN-1-ii) +: 8];
-  end
+  wire load_msh = take && ((k == 10'd11) || (in_msg && (kk[2:0] == 3'd7) && ((k + 10'd1) < end_chars)));
+
+  // Balanced OR tree. The old loop was a 40-deep priority mux on the same
+  // cycle as the state bit, which is the max_ss path into msh.
+  wire [39:0] hit;
+  wire [7:0]  t0 [0:63];
+  wire [7:0]  t1 [0:31];
+  wire [7:0]  t2 [0:15];
+  wire [7:0]  t3 [0:7];
+  wire [7:0]  t4 [0:3];
+  wire [7:0]  t5 [0:1];
+  wire [7:0]  rd_byte = t5[0] | t5[1];
+  generate
+    for (gi = 0; gi < 40; gi = gi + 1) begin : g_hit
+      assign hit[gi] = (bidx == gi[5:0]);
+      assign t0[gi]  = hit[gi] ? chars[8*(MAX_LEN-1-gi) +: 8] : 8'h00;
+    end
+    for (gi = 40; gi < 64; gi = gi + 1) begin : g_pad
+      assign t0[gi] = 8'h00;
+    end
+    for (gi = 0; gi < 32; gi = gi + 1) begin : g_t1
+      assign t1[gi] = t0[2*gi] | t0[2*gi+1];
+    end
+    for (gi = 0; gi < 16; gi = gi + 1) begin : g_t2
+      assign t2[gi] = t1[2*gi] | t1[2*gi+1];
+    end
+    for (gi = 0; gi < 8; gi = gi + 1) begin : g_t3
+      assign t3[gi] = t2[2*gi] | t2[2*gi+1];
+    end
+    for (gi = 0; gi < 4; gi = gi + 1) begin : g_t4
+      assign t4[gi] = t3[2*gi] | t3[2*gi+1];
+    end
+    for (gi = 0; gi < 2; gi = gi + 1) begin : g_t5
+      assign t5[gi] = t4[2*gi] | t4[2*gi+1];
+    end
+  endgenerate
 
   wire [7:0] len8    = {2'b00, len};
   wire [7:0] pad     = k[3] ^ len[0] ? 8'h11 : 8'hEC;
@@ -162,14 +205,18 @@ module qr_encoder #(
   endgenerate
 
   wire ec_clr = (state == S_RS) && (phase == 4'd0) && (rk == 10'd0);
-  wire rs_upd = (state == S_RS) && (phase == 4'd8);
-  wire ec_en  = ~rst_n || ec_clr || rs_upd || ec_rot;
+  wire rs_now = do_rs0 | do_rs1;
+  wire ec_en  = ~rst_n || ec_clr || rs_now || ec_rot;
   wire ec_clk;
   clock_gate ec_cg (.clk(clk), .en(ec_en), .gclk(ec_clk));
+  wire [ECBITS-1:0] ec_rot_v = {ecr[ECBITS-2:0], ecr[ECBITS-1]};
   always @(posedge ec_clk) begin
     if (!rst_n || ec_clr) ecr <= {ECBITS{1'b0}};
-    else if (rs_upd)      ecr <= ec_next;
-    else                  ecr <= {ecr[ECBITS-2:0], ecr[ECBITS-1]};
+    else begin
+      // Each select drives half the register. Both flops carry the same bit.
+      ecr[59:0]    <= do_rs0 ? ec_next[59:0]    : {ecr[58:0], ec_rot_v[0]};
+      ecr[119:60]  <= do_rs1 ? ec_next[119:60]  : {ecr[118:60], ecr[59]};
+    end
   end
 
   wire [5:0] show_r6 = qy - 6'd4;
@@ -215,6 +262,10 @@ module qr_encoder #(
       brow       <= 5'd0;
       held_row   <= 5'd0;
       row_fill   <= 29'd0;
+      bidx       <= 6'd0;
+      walk_ph    <= 1'b0;
+      do_rs0     <= 1'b0;
+      do_rs1     <= 1'b0;
     end else begin
       we_q  <= wr_valid && (len < MAX_LEN) && !wr_start;
       inc_q <= we_q;
@@ -226,6 +277,10 @@ module qr_encoder #(
         need_fill  <= 1'b0;
         held_valid <= 1'b0;
         dirty      <= 1'b0;
+        bidx       <= 6'd0;
+        walk_ph    <= 1'b0;
+        do_rs0     <= 1'b0;
+        do_rs1     <= 1'b0;
       end else begin
         if (inc_q) len <= len + 6'd1;
         if (commit) begin
@@ -251,13 +306,14 @@ module qr_encoder #(
             end
           end
           S_FILL: begin
-            if (walking) begin
+            if (walk_ph) begin
               if (fill_take && (wr == brow)) row_fill[wc] <= bit_v;
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
                 $error("codeword walk ended at %0d", fk + {9'd0, fill_take});
 `endif
+              walk_ph <= 1'b0;
               if (j == 1'b0) begin
                 j <= 1'b1;
               end else if (vert != 5'd28) begin
@@ -274,15 +330,20 @@ module qr_encoder #(
                 held_row   <= brow;
                 need_fill  <= 1'b0;
               end
+            end else if (walking) begin
+              func_q  <= mod_func;
+              walk_ph <= 1'b1;
             end
           end
           default: begin
             if (text_open) begin
             end else if (dirty && vblank) begin
-              state <= S_RS;
-              phase <= 4'd0;
-              rk    <= 10'd0;
-              sh    <= 8'd0;
+              state   <= S_RS;
+              phase   <= 4'd0;
+              rk      <= 10'd0;
+              sh      <= 8'd0;
+              bidx    <= 6'd0;
+              walk_ph <= 1'b0;
             end else if (need_fill && ec_valid && !held_valid) begin
               state    <= S_FILL;
               right    <= 5'd28;
@@ -290,9 +351,14 @@ module qr_encoder #(
               j        <= 1'b0;
               fk       <= 10'd0;
               row_fill <= 29'd0;
+              bidx     <= 6'd0;
+              walk_ph  <= 1'b0;
             end
           end
         endcase
+        if (load_msh) bidx <= bidx + 6'd1;
+        do_rs0 <= (state == S_RS) && (phase == 4'd7);
+        do_rs1 <= (state == S_RS) && (phase == 4'd7);
 
         if (grab) begin
           held_valid <= 1'b0;

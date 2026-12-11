@@ -2,12 +2,12 @@
 
 // QR version 3-L, byte mode. Text store and Reed-Solomon encoder.
 //
-// Text stays in latches. The codeword is not a parallel bit mux: one byte is
-// loaded into an 8-bit shifter, and the bit shown to the row builder is the
+// Text stays in latches. A 6-bit index selects one byte through a balanced
+// mux into an 8-bit shifter. The bit sent to the row builder is that
 // shifter's top flip-flop. The builder walks placement order into a 29-bit
 // row. VGA rotates that row once per symbol column; 29 columns bring it
-// back for the next scanline. The walk uses the pixel pattern decoder
-// during horizontal blank.
+// back for the next scanline. The walk runs in horizontal blank and uses
+// its own function-module check, separate from the pixel decoder.
 //
 // EC codewords are computed during vertical blanking after a text commit.
 module qr_encoder #(
@@ -28,10 +28,6 @@ module qr_encoder #(
     input  wire [5:0] qy,
     input  wire [3:0] sx,
     input  wire [3:0] sy,
-    input  wire       mod_func,
-    output wire       walk_en,
-    output wire [4:0] walk_r,
-    output wire [4:0] walk_c,
     output wire       sym_bit
 );
   localparam N_EC   = 15;
@@ -76,10 +72,15 @@ module qr_encoder #(
     end
   endgenerate
 
-  reg [1:0]  state;
+  // Keep the 2-bit encoding. A one-hot recode added a flop and a short
+  // next-state path that hold repair then padded.
+  (* fsm_encoding = "none" *) reg [1:0] state;
   reg [3:0]  phase;
   reg [9:0]  rk, fk;
   reg [7:0]  sh, msh;
+  reg [5:0]  midx;
+  reg [2:0]  mbit;
+  reg        msg_go;
   reg [4:0]  right, vert;
   reg        j;
   reg        dirty, ec_valid, need_fill, held_valid;
@@ -89,8 +90,6 @@ module qr_encoder #(
 
   wire [9:0] k         = (state == S_RS) ? rk : fk;
   wire [9:0] end_chars = {1'b0, len, 3'b000} + 10'd12;
-  wire [9:0] kk        = k - 10'd12;
-  wire       in_msg    = (k >= 10'd12) && (k < end_chars);
   wire       in_ec     = (k >= 10'd440) && (k < 10'd560);
   wire       rs_take   = (state == S_RS) && (phase < 4'd8);
 
@@ -99,26 +98,60 @@ module qr_encoder #(
   wire [4:0] wc  = right - {4'b0, j};
   wire [4:0] wr  = up ? (5'd28 - vert) : vert;
 
-  // Walk only in horizontal blank so the pixel pattern decoder can be reused.
+  // Function modules are skipped while the row is filled. This check is
+  // local so the pixel decoder does not sit on the fill path.
+  wire mod_func;
+  qr_mod_hit walk_hit (
+      .r(wr),
+      .c(wc),
+      .is_func(mod_func)
+  );
   wire walking   = (state == S_FILL) && (pix_x >= 10'd640);
   wire fill_take = walking && !mod_func;
-  assign walk_en = walking;
-  assign walk_r  = wr;
-  assign walk_c  = wc;
   wire take      = rs_take || fill_take;
   wire ec_rot    = fill_take && in_ec;
   wire last_pos  = (right == 5'd1) && (vert == 5'd28) && (j == 1'b1);
 
-  // Next message byte, loaded on the clock before its first bit is used.
-  wire        load_msh = take && ((k == 10'd11) || (in_msg && (kk[2:0] == 3'd7) && ((k + 10'd1) < end_chars)));
-  wire [5:0]  load_idx = (k == 10'd11) ? 6'd0 : (kk[8:3] + 6'd1);
-  reg  [7:0]  rd_byte;
-  integer     ii;
+  // Five groups of eight bytes. Each group is a 3-level mux, then one
+  // more level picks the group. midx is a register, so k is not on this cone.
+  wire [7:0] gbyte [0:4];
+  generate
+    genvar gs, bj;
+    for (gs = 0; gs < 5; gs = gs + 1) begin : g_byte
+      wire [7:0] b [0:7];
+      for (bj = 0; bj < 8; bj = bj + 1) begin : g_b
+        localparam integer idx = 8 * gs + bj;
+        assign b[bj] = chars[8*(MAX_LEN-1-idx) +: 8];
+      end
+      wire [7:0] m0 = midx[0] ? b[1] : b[0];
+      wire [7:0] m1 = midx[0] ? b[3] : b[2];
+      wire [7:0] m2 = midx[0] ? b[5] : b[4];
+      wire [7:0] m3 = midx[0] ? b[7] : b[6];
+      wire [7:0] n0 = midx[1] ? m1 : m0;
+      wire [7:0] n1 = midx[1] ? m3 : m2;
+      assign gbyte[gs] = midx[2] ? n1 : n0;
+    end
+  endgenerate
+  wire [7:0] glow = midx[4] ? (midx[3] ? gbyte[3] : gbyte[2])
+                            : (midx[3] ? gbyte[1] : gbyte[0]);
+  // midx 32..39 is group 4. 40..63 is past the text and reads as 0.
+  wire       use_g4 = midx[5] & ~midx[4] & ~midx[3];
+  wire [7:0] rd_byte = use_g4 ? gbyte[4] : (midx[5] ? 8'h00 : glow);
+
+`ifdef SIM
+  integer si;
+  reg [7:0] rd_ref;
   always @* begin
-    rd_byte = 8'h00;
-    for (ii = 0; ii < MAX_LEN; ii = ii + 1)
-      if (load_idx == ii[5:0]) rd_byte = chars[8*(MAX_LEN-1-ii) +: 8];
+    rd_ref = 8'h00;
+    for (si = 0; si < MAX_LEN; si = si + 1)
+      if (midx == si[5:0]) rd_ref = chars[8*(MAX_LEN-1-si) +: 8];
   end
+  always @(midx or chars or rd_byte or rd_ref) begin
+    #1;
+    if (^midx !== 1'bx && rd_byte !== rd_ref)
+      $error("byte mux midx=%0d got %02x ref %02x", midx, rd_byte, rd_ref);
+  end
+`endif
 
   wire [7:0] len8    = {2'b00, len};
   wire [7:0] pad     = k[3] ^ len[0] ? 8'h11 : 8'hEC;
@@ -127,11 +160,11 @@ module qr_encoder #(
 
   reg bit_v;
   always @* begin
-    if (k >= 10'd560)               bit_v = 1'b0;
+    if (msg_go)                     bit_v = msh[7];
+    else if (k >= 10'd560)          bit_v = 1'b0;
     else if (k >= 10'd440)          bit_v = ecr[ECBITS-1];
     else if (k < 10'd4)             bit_v = (k[1:0] == 2'd1);
     else if (k < 10'd12)            bit_v = len8[len_idx];
-    else if (in_msg)                bit_v = msh[7];
     else if (k < end_chars + 10'd4) bit_v = 1'b0;
     else                            bit_v = pad[pad_idx];
   end
@@ -189,12 +222,6 @@ module qr_encoder #(
   assign sym_bit = row_disp[0];
 
   always @(posedge clk) begin
-    if (!rst_n) msh <= 8'd0;
-    else if (load_msh) msh <= rd_byte;
-    else if (take && in_msg) msh <= {msh[6:0], 1'b0};
-  end
-
-  always @(posedge clk) begin
     if (!rst_n) begin
       len        <= DEFAULT_LEN;
       we_q       <= 1'b0;
@@ -205,6 +232,10 @@ module qr_encoder #(
       rk         <= 10'd0;
       fk         <= 10'd0;
       sh         <= 8'd0;
+      msh        <= 8'd0;
+      midx       <= 6'd0;
+      mbit       <= 3'd0;
+      msg_go     <= 1'b0;
       right      <= 5'd0;
       vert       <= 5'd0;
       j          <= 1'b0;
@@ -226,6 +257,10 @@ module qr_encoder #(
         need_fill  <= 1'b0;
         held_valid <= 1'b0;
         dirty      <= 1'b0;
+        msh        <= 8'd0;
+        midx       <= 6'd0;
+        mbit       <= 3'd0;
+        msg_go     <= 1'b0;
       end else begin
         if (inc_q) len <= len + 6'd1;
         if (commit) begin
@@ -279,10 +314,14 @@ module qr_encoder #(
           default: begin
             if (text_open) begin
             end else if (dirty && vblank) begin
-              state <= S_RS;
-              phase <= 4'd0;
-              rk    <= 10'd0;
-              sh    <= 8'd0;
+              state  <= S_RS;
+              phase  <= 4'd0;
+              rk     <= 10'd0;
+              sh     <= 8'd0;
+              msh    <= 8'd0;
+              midx   <= 6'd0;
+              mbit   <= 3'd0;
+              msg_go <= 1'b0;
             end else if (need_fill && ec_valid && !held_valid) begin
               state    <= S_FILL;
               right    <= 5'd28;
@@ -290,9 +329,37 @@ module qr_encoder #(
               j        <= 1'b0;
               fk       <= 10'd0;
               row_fill <= 29'd0;
+              msh      <= 8'd0;
+              midx     <= 6'd0;
+              mbit     <= 3'd0;
+              msg_go   <= 1'b0;
             end
           end
         endcase
+
+        // Byte load uses midx, not a compare on k. The first byte is
+        // captured on the cycle before the message (k == 11). Later bytes
+        // are captured when mbit wraps, if another message byte remains.
+        if (take) begin
+          if (!msg_go && (k == 10'd11)) begin
+            msh    <= rd_byte;
+            midx   <= midx + 6'd1;
+            mbit   <= 3'd0;
+            msg_go <= (len != 6'd0);
+          end else if (msg_go) begin
+            if (mbit == 3'd7) begin
+              if (midx < len) begin
+                msh  <= rd_byte;
+                midx <= midx + 6'd1;
+              end
+              mbit <= 3'd0;
+              if (midx >= len) msg_go <= 1'b0;
+            end else begin
+              msh  <= {msh[6:0], 1'b0};
+              mbit <= mbit + 3'd1;
+            end
+          end
+        end
 
         if (grab) begin
           held_valid <= 1'b0;

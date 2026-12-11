@@ -77,8 +77,10 @@ was still X after reset: synthesis had folded the reset into the bit-0 toggle,
 so the flop never became 0. `vact` went X on the first vertical compare, then
 `uo_out[5]`, `uo_out[3]` and `uo_out[2]` at the first captured pixel. Reset is
 now an AND in front of `vpos`. Commit `479f87a` measured max_ss −1.461 ns,
-nom_ss −0.237 ns, min_ss +0.782 ns, hold +0.206 ns. This change is not timed
-yet. One voice. The clock stays 25.175 MHz. Setup at 25.175 MHz is still not closed.
+nom_ss −0.237 ns, min_ss +0.782 ns, hold +0.206 ns. Commit `c12e5a3`, run
+48879589258, clears the gate-level X. Its GDS is worse: max_ss −10.921 ns,
+nom_ss −8.692 ns, min_ss −6.813 ns, hold +0.077 ns. One voice. The clock stays
+25.175 MHz. Setup at 25.175 MHz is still not closed.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

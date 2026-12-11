@@ -5,16 +5,17 @@ byte mode, mask 0, up to 40 characters) and shown on a 640x480 VGA display
 (25.175 MHz clock, 60 Hz refresh). Each module is 12 x 12 pixels, with a 4-module quiet
 zone. The dark, light and background colours are programmable.
 
-25.175 MHz is the VGA pixel clock and the clock used in simulation. Post-route
-STA at a 39.722 ns period meets setup on the typical and fast corners. The three
-slow corners miss setup. Worst is max_ss at 125 °C and 3.0 V, slack −8.11 ns,
-TNS −259.60 ns, 59 paths. A slow part at 25.175 MHz can show a wrong module.
-Hold is met at all nine corners. The smallest hold slack is +0.11 ns.
+25.175 MHz is the VGA pixel clock and the clock used in simulation. Video is
+about 60 Hz, so the encoder may use on the order of a frame (about 420,000 clocks)
+and still refresh once per frame. Scan-out does not do that work. It shifts a
+cached 29-bit row that already contains the function pattern, the mask and the
+data bit. Building one row takes about 2,400 clocks, and the beam spends 9,600
+clocks on each module row.
 
-Text is stored in a latch RAM. One byte at a time is loaded into an 8-bit shifter;
-the bit sent to the display is that shifter's top flip-flop. The 15 Reed-Solomon
-EC codewords are computed during vertical blanking after each text write, so a
-new code is shown from the next frame.
+Text is stored in a latch RAM. Reed-Solomon runs in vertical blank after a text
+commit. Placement then walks one module at a time: classify the coordinate,
+paint the module on the next clock, and write the row. A new code is shown from
+the next frame.
 
 After reset the display shows `tinytapeout.com`. Hold `rst_n` low for at least
 10 clocks with `clk` running. FSMs, counters, SPI, colours, text RAM and audio
@@ -53,13 +54,26 @@ The cocotb testbench (`test/`) sends text and colours, captures VGA frames, comp
 every module with the reference model `test/qr_model.py` and decodes each frame with
 zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
-## Physical / timing (GDS commit `9e5923c`, run 48665070245)
+## Physical / timing
 
-- Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9% (4,222 cells excluding fill).
-- STA constraint: 39.722 ns (25.175 MHz), which is the VGA clock. Hold met at all 9 corners. The smallest hold slack is +0.11 ns. DRC, LVS and antenna clean. Precheck and gate-level tests passed.
-- Setup: typical and fast corners meet the constraint (nom_tt slack +16.66 ns). All three slow corners miss. Worst is max_ss at 125 °C and 3.0 V, slack −8.11 ns, TNS −259.60 ns, 59 paths. A slow part at 25.175 MHz can show a wrong QR module.
-- The worst max_ss path starts at `enc.state[1]`, runs through the pattern decoder that is shared with the row walk, and ends at a flip-flop. Arrival 50.82 ns, required 42.71 ns.
-- A full-message shift register did not fit (global placement 104%). The placed netlist keeps the text in latches, shifts one byte, and uses one voice. Adding another pipeline register on that decoder path is the step that previously failed clock-tree legalization by one cell, at this same 90.9% utilisation. Slew repair is off (`PL_RESIZER_MAX_SLEW_MARGIN` 0) because those buffers had no sites. One clock gate remains, on the Reed–Solomon update.
+The last completed GDS is commit `cbb845a`, run 48715252787. That netlist places
+on a 1×2 tile (die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9%).
+Hold is met at all nine corners. The smallest hold slack is +0.11 ns. At a
+39.722 ns period the typical and fast corners meet setup (nom_tt slack +16.66 ns).
+The three slow corners miss. Worst is max_ss at 125 °C and 3.0 V:
+
+- max_ss_125C_3v00 setup slack −8.109 ns (arrival 50.82 ns, required 42.71 ns, TNS −259.60 ns, 59 paths)
+- nom_ss_125C_3v00 setup slack −6.363 ns
+- min_ss_125C_3v00 setup slack −5.053 ns
+
+The worst max_ss path starts at `enc.state[1]` and ends at `enc.msh[5]`. The
+next family starts at `enc.state[2]`, goes through `enc.mod_func`, and ends in
+`enc.row_fill`. This netlist takes both off the scan-out clock: the byte is
+selected into `byte_q` before it enters the shifter, and the pattern class bits
+are registered before the module is painted into the row cache. The clock-gate
+enable is a flip-flop. A full 29×29 latch matrix does not fit beside the text
+RAM: that GDS had 4,457 sites free, and 841 latches are about 16,800 sites.
+One voice remains.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

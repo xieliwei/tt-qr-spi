@@ -14,26 +14,23 @@
 `default_nettype none
 
 module tt_um_qr_spi(
-  input  wire [7:0] ui_in,    // Dedicated inputs
-  output wire [7:0] uo_out,   // Dedicated outputs
-  input  wire [7:0] uio_in,   // IOs: Input path
-  output wire [7:0] uio_out,  // IOs: Output path
-  output wire [7:0] uio_oe,   // IOs: Enable path (active high: 0=input, 1=output)
-  input  wire       ena,      // always 1 when the design is powered, so you can ignore it
-  input  wire       clk,      // clock
-  input  wire       rst_n     // reset_n - low to reset
+  input  wire [7:0] ui_in,
+  output wire [7:0] uo_out,
+  input  wire [7:0] uio_in,
+  output wire [7:0] uio_out,
+  output wire [7:0] uio_oe,
+  input  wire       ena,
+  input  wire       clk,
+  input  wire       rst_n
 );
 
   localparam VOICES   = 1;
   localparam TEXT_LEN = 40;
 
-  // Screen layout: 12 px modules, symbol 29 + quiet zone 2 x 4 = 37 modules
-  localparam [9:0] QX0 = 10'd98;   // quiet zone left edge
-  localparam [9:0] QY0 = 10'd18;   // quiet zone top edge
+  localparam [9:0] QX0 = 10'd98;
+  localparam [9:0] QY0 = 10'd18;
   localparam [5:0] QN  = 6'd37;
 
-  // Reset, registered once. Three taps so the reset net is not one
-  // buffer chain into the SPI flops and the encoder together.
   (* keep *) reg rst_s;
   (* keep *) reg rst_spi;
   (* keep *) reg rst_enc;
@@ -45,7 +42,6 @@ module tt_um_qr_spi(
     rst_q   <= rst_s;
   end
 
-  // VGA timing
   wire hsync, vsync, video_active;
   wire [9:0] pix_x, pix_y;
 
@@ -59,7 +55,6 @@ module tt_um_qr_spi(
     .vpos(pix_y)
   );
 
-  // SPI
   wire       spi_valid, spi_first, spi_end;
   wire [7:0] spi_byte;
 
@@ -69,7 +64,6 @@ module tt_um_qr_spi(
     .byte_valid(spi_valid), .byte_out(spi_byte), .first(spi_first), .cs_rise(spi_end)
   );
 
-  // Register writes
   reg                 text_mode;
   reg  [3:0]          addr;
   reg  [2:0]          col_we;
@@ -95,15 +89,12 @@ module tt_um_qr_spi(
     end
   end
 
-  // Colour latches. Enable tracks rst_s. Data stays at the reset colour
-  // until rst_q rises, so the latch closes while D is still that colour.
   wire       rst_d = !rst_s || !rst_q;
   wire [5:0] col_dark, col_light, col_bg;
   latch #(6) l_dark  (.en(col_we[0] | ~rst_s), .d(rst_d ? 6'b00_00_00 : spi_byte[5:0]), .q(col_dark));
   latch #(6) l_light (.en(col_we[1] | ~rst_s), .d(rst_d ? 6'b11_11_11 : spi_byte[5:0]), .q(col_light));
   latch #(6) l_bg    (.en(col_we[2] | ~rst_s), .d(rst_d ? 6'b00_01_10 : spi_byte[5:0]), .q(col_bg));
 
-  // Module counters
   reg [5:0] qx, qy;
   reg [3:0] sx, sy;
   reg       hact, vact;
@@ -148,50 +139,10 @@ module tt_um_qr_spi(
     end
   end
 
-  wire [5:0] mc = qx - 6'd4;
-  wire [5:0] mr = qy - 6'd4;
-
-  // Pixel pipeline
-  // A: module position and zone flags
-  reg [4:0] a_c, a_r;
-  reg       a_act, a_sym, a_quiet;
-  always @(posedge clk) begin
-    a_c     <= mc[4:0];
-    a_r     <= mr[4:0];
-    a_act   <= video_active;
-    a_sym   <= hact && vact && (mc < 6'd29) && (mr < 6'd29);
-    a_quiet <= hact && vact;
-  end
-
-  // B: function pattern for this module. The data bit is a flip-flop in the encoder.
-  wire       r_func, r_fdark, r_mask;
-  wire       walk_en;
-  wire [4:0] walk_r, walk_c;
-  wire [4:0] dec_r = walk_en ? walk_r : a_r;
-  wire [4:0] dec_c = walk_en ? walk_c : a_c;
-
-  qr_render render(
-    .r(dec_r), .c(dec_c),
-    .is_func(r_func), .func_dark(r_fdark), .mask(r_mask)
-  );
-
-  wire sym_bit;
-  reg  a_bit, b_bit, c_bit;
-  always @(posedge clk) a_bit <= sym_bit;
-
-  reg b_act, b_sym, b_quiet, b_func, b_fdark, b_mask;
-  always @(posedge clk) begin
-    b_act   <= a_act;
-    b_sym   <= a_sym;
-    b_quiet <= a_quiet;
-    b_func  <= r_func;
-    b_fdark <= r_fdark;
-    b_mask  <= r_mask;
-    b_bit   <= a_bit;
-  end
-
-  // C: data bit, delayed with the function bits. sym_bit already matches qx.
   wire vblank = pix_y >= 10'd480;
+  wire sym_bit;
+  wire sym   = hact && vact && (qx >= 6'd4) && (qx < 6'd33) && (qy >= 6'd4) && (qy < 6'd33);
+  wire quiet = hact && vact;
 
   qr_encoder #(.MAX_LEN(TEXT_LEN)) enc(
     .clk(clk), .rst_n(rst_enc), .rst_q(rst_q),
@@ -201,34 +152,32 @@ module tt_um_qr_spi(
     .commit(spi_end & text_mode),
     .vblank(vblank),
     .pix_x(pix_x), .qx(qx), .qy(qy), .sx(sx), .sy(sy),
-    .mod_func(r_func),
-    .walk_en(walk_en), .walk_r(walk_r), .walk_c(walk_c),
     .sym_bit(sym_bit)
   );
 
-  reg c_act, c_sym, c_quiet, c_func, c_fdark, c_mask;
+  reg [2:0] p_act, p_sym, p_quiet, p_bit;
   always @(posedge clk) begin
-    c_act   <= b_act;
-    c_sym   <= b_sym;
-    c_quiet <= b_quiet;
-    c_func  <= b_func;
-    c_fdark <= b_fdark;
-    c_mask  <= b_mask;
-    c_bit   <= b_bit;
+    if (!rst_s) begin
+      p_act   <= 3'd0;
+      p_sym   <= 3'd0;
+      p_quiet <= 3'd0;
+      p_bit   <= 3'd0;
+    end else begin
+      p_act   <= {p_act[1:0], video_active};
+      p_sym   <= {p_sym[1:0], sym};
+      p_quiet <= {p_quiet[1:0], quiet};
+      p_bit   <= {p_bit[1:0], sym_bit};
+    end
   end
-
-  // D: colour
-  wire dark = c_func ? c_fdark : (c_bit ^ c_mask);
 
   reg [5:0] rgb;
   always @(posedge clk) begin
-    if (!c_act)              rgb <= 6'd0;
-    else if (c_sym && dark)  rgb <= col_dark;
-    else if (c_quiet)        rgb <= col_light;
-    else                     rgb <= col_bg;
+    if (!p_act[2])                 rgb <= 6'd0;
+    else if (p_sym[2] && p_bit[2]) rgb <= col_dark;
+    else if (p_quiet[2])           rgb <= col_light;
+    else                           rgb <= col_bg;
   end
 
-  // Syncs delayed to match the pixel pipeline
   reg [2:0] hsync_d, vsync_d;
   always @(posedge clk) begin
     hsync_d <= {hsync_d[1:0], hsync};
@@ -241,10 +190,8 @@ module tt_um_qr_spi(
   wire [1:0] G = rgb[3:2];
   wire [1:0] B = rgb[1:0];
 
-  // TinyVGA PMOD
   assign uo_out = {hsync_q, B[0], G[0], R[0], vsync_q, B[1], G[1], R[1]};
 
-  // Audio on uio[7]
   wire audio_out;
 
   audio #(.VOICES(VOICES)) synth(
@@ -257,6 +204,6 @@ module tt_um_qr_spi(
   assign uio_out = {audio_out, 7'd0};
   assign uio_oe  = 8'b1000_0000;
 
-  wire _unused_ok = &{ena, ui_in[7:3], uio_in, addr_1h, mc[5], mr[5]};
+  wire _unused_ok = &{ena, ui_in[7:3], uio_in, addr_1h};
 
 endmodule

@@ -112,31 +112,30 @@ module qr_encoder #(
   wire ec_rot    = fill_take && in_ec;
   wire last_pos  = (right == 5'd1) && (vert == 5'd28) && (j == 1'b1);
 
-  // Five groups of eight bytes. Each group is a 3-level mux, then one
-  // more level picks the group. midx is a register, so k is not on this cone.
-  wire [7:0] gbyte [0:4];
+  // Group select first, then one 8-way mux. Doing the 8-way mux inside
+  // every group puts midx[0] on about 160 gates, and slew repair then
+  // inserts more buffers than the tile can legalize.
+  wire [7:0] lane [0:7];
+  wire       use_g4 = midx[5] & ~midx[4] & ~midx[3];
   generate
-    genvar gs, bj;
-    for (gs = 0; gs < 5; gs = gs + 1) begin : g_byte
-      wire [7:0] b [0:7];
-      for (bj = 0; bj < 8; bj = bj + 1) begin : g_b
-        localparam integer idx = 8 * gs + bj;
-        assign b[bj] = chars[8*(MAX_LEN-1-idx) +: 8];
-      end
-      wire [7:0] m0 = midx[0] ? b[1] : b[0];
-      wire [7:0] m1 = midx[0] ? b[3] : b[2];
-      wire [7:0] m2 = midx[0] ? b[5] : b[4];
-      wire [7:0] m3 = midx[0] ? b[7] : b[6];
-      wire [7:0] n0 = midx[1] ? m1 : m0;
-      wire [7:0] n1 = midx[1] ? m3 : m2;
-      assign gbyte[gs] = midx[2] ? n1 : n0;
+    genvar bj;
+    for (bj = 0; bj < 8; bj = bj + 1) begin : g_lane
+      wire [7:0] b0 = chars[8*(MAX_LEN-1-bj) +: 8];
+      wire [7:0] b1 = chars[8*(MAX_LEN-1-(8+bj)) +: 8];
+      wire [7:0] b2 = chars[8*(MAX_LEN-1-(16+bj)) +: 8];
+      wire [7:0] b3 = chars[8*(MAX_LEN-1-(24+bj)) +: 8];
+      wire [7:0] b4 = chars[8*(MAX_LEN-1-(32+bj)) +: 8];
+      wire [7:0] lo = midx[4] ? (midx[3] ? b3 : b2) : (midx[3] ? b1 : b0);
+      assign lane[bj] = use_g4 ? b4 : (midx[5] ? 8'h00 : lo);
     end
   endgenerate
-  wire [7:0] glow = midx[4] ? (midx[3] ? gbyte[3] : gbyte[2])
-                            : (midx[3] ? gbyte[1] : gbyte[0]);
-  // midx 32..39 is group 4. 40..63 is past the text and reads as 0.
-  wire       use_g4 = midx[5] & ~midx[4] & ~midx[3];
-  wire [7:0] rd_byte = use_g4 ? gbyte[4] : (midx[5] ? 8'h00 : glow);
+  wire [7:0] m0 = midx[0] ? lane[1] : lane[0];
+  wire [7:0] m1 = midx[0] ? lane[3] : lane[2];
+  wire [7:0] m2 = midx[0] ? lane[5] : lane[4];
+  wire [7:0] m3 = midx[0] ? lane[7] : lane[6];
+  wire [7:0] n0 = midx[1] ? m1 : m0;
+  wire [7:0] n1 = midx[1] ? m3 : m2;
+  wire [7:0] rd_byte = midx[2] ? n1 : n0;
 
 `ifdef SIM
   integer si;

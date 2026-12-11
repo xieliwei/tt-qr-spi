@@ -2,12 +2,10 @@
 
 // QR version 3-L, byte mode. Text store and Reed-Solomon encoder.
 //
-// Text stays in latches. The codeword is not a parallel bit mux: one byte is
-// loaded into an 8-bit shifter, and the bit shown to the row builder is the
-// shifter's top flip-flop. The builder walks placement order into a 29-bit
-// row. VGA rotates that row once per symbol column; 29 columns bring it
-// back for the next scanline. The walk uses the pixel pattern decoder
-// during horizontal blank.
+// Text stays in latches. The codeword byte is chosen by bidx, a flop, and
+// registered before it enters the shifter. Placement walks one module at a
+// time on its own decoder. The finished row, function pattern and mask
+// included, sits in row_disp. VGA only shifts that row.
 //
 // EC codewords are computed during vertical blanking after a text commit.
 module qr_encoder #(
@@ -28,10 +26,6 @@ module qr_encoder #(
     input  wire [5:0] qy,
     input  wire [3:0] sx,
     input  wire [3:0] sy,
-    input  wire       mod_func,
-    output wire       walk_en,
-    output wire [4:0] walk_r,
-    output wire [4:0] walk_c,
     output wire       sym_bit
 );
   localparam N_EC   = 15;
@@ -81,15 +75,15 @@ module qr_encoder #(
   reg [1:0]  state;
   reg [3:0]  phase;
   reg [9:0]  rk, fk;
-  reg [7:0]  sh, msh;
+  reg [7:0]  sh, msh, byte_q;
   // Which text byte the shifter loads next. A flop, so the byte mux does not
   // wait on the k comparator.
   reg [5:0]  bidx;
   // Walk is two cycles: decode, then use the registered function bit.
   // func_q is a datapath pipe. It is written the cycle before walk_ph is
   // read, and walk_ph resets to 0, so func_q has no reset pin.
-  reg        walk_ph;
-  reg        func_q;
+  reg        walk_ph, col6;
+  reg        func_q, dark_q, mask_q, bit_q;
   // phase==8 is known one cycle ahead (phase==7). Two copies so the EC
   // write-select is not one net into all 120 flops. keep stops a merge.
   (* keep *) reg do_rs0, do_rs1;
@@ -112,15 +106,18 @@ module qr_encoder #(
   wire [4:0] wc  = right - {4'b0, j};
   wire [4:0] wr  = up ? (5'd28 - vert) : vert;
 
-  // Walk only in horizontal blank so the pixel pattern decoder can be reused.
-  // Decode on one blank cycle, write the row on the next. The function bit
-  // is then a flop, and the row flops are not on the decoder.
-  wire walking   = (state == S_FILL) && (pix_x >= 10'd640);
-  wire consume   = (state == S_FILL) && walk_ph;
+  // Private decoder. One cycle to classify, the next to write the module.
+  wire walking   = (state == S_FILL);
+  wire consume   = walking && walk_ph;
   wire fill_take = consume && !func_q;
-  assign walk_en = walking && !walk_ph;
-  assign walk_r  = wr;
-  assign walk_c  = wc;
+  // The placement walk skips column 6. col6 paints that timing column.
+  wire [4:0] dec_r = col6 ? brow : wr;
+  wire [4:0] dec_c = col6 ? 5'd6 : wc;
+  wire is_func, func_dark, mask_w;
+  qr_render dec (
+      .r(dec_r), .c(dec_c),
+      .is_func(is_func), .func_dark(func_dark), .mask(mask_w)
+  );
   wire take      = rs_take || fill_take;
   wire ec_rot    = fill_take && in_ec;
   wire last_pos  = (right == 5'd1) && (vert == 5'd28) && (j == 1'b1);
@@ -211,9 +208,14 @@ module qr_encoder #(
   assign sym_bit = row_disp[0];
 
   always @(posedge clk) begin
-    if (!rst_n) msh <= 8'd0;
-    else if (load_msh) msh <= rd_byte;
-    else if (take && in_msg) msh <= {msh[6:0], 1'b0};
+    if (!rst_n) begin
+      msh    <= 8'd0;
+      byte_q <= 8'd0;
+    end else begin
+      byte_q <= rd_byte;
+      if (load_msh) msh <= byte_q;
+      else if (take && in_msg) msh <= {msh[6:0], 1'b0};
+    end
   end
 
   always @(posedge clk) begin
@@ -239,6 +241,7 @@ module qr_encoder #(
       row_fill   <= 29'd0;
       bidx       <= 6'd0;
       walk_ph    <= 1'b0;
+      col6       <= 1'b0;
       do_rs0     <= 1'b0;
       do_rs1     <= 1'b0;
     end else begin
@@ -254,6 +257,7 @@ module qr_encoder #(
         dirty      <= 1'b0;
         bidx       <= 6'd0;
         walk_ph    <= 1'b0;
+        col6       <= 1'b0;
         do_rs0     <= 1'b0;
         do_rs1     <= 1'b0;
       end else begin
@@ -281,8 +285,19 @@ module qr_encoder #(
             end
           end
           S_FILL: begin
-            if (walk_ph) begin
-              if (fill_take && (wr == brow)) row_fill[wc] <= bit_v;
+            if (walk_ph && col6) begin
+              if (func_q) row_fill[6] <= dark_q;
+              walk_ph    <= 1'b0;
+              col6       <= 1'b0;
+              state      <= S_IDLE;
+              held_valid <= 1'b1;
+              held_row   <= brow;
+              need_fill  <= 1'b0;
+            end else if (walk_ph) begin
+              if (wr == brow) begin
+                if (func_q) row_fill[wc] <= dark_q;
+                else        row_fill[wc] <= bit_q ^ mask_q;
+              end
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
@@ -300,13 +315,15 @@ module qr_encoder #(
                 if (right == 5'd8) right <= 5'd5;
                 else               right <= right - 5'd2;
               end else begin
-                state      <= S_IDLE;
-                held_valid <= 1'b1;
-                held_row   <= brow;
-                need_fill  <= 1'b0;
+                // Placement skips column 6. Paint it, then hold the row.
+                col6    <= 1'b1;
+                walk_ph <= 1'b0;
               end
             end else if (walking) begin
-              func_q  <= mod_func;
+              func_q  <= is_func;
+              dark_q  <= func_dark;
+              mask_q  <= mask_w;
+              bit_q   <= bit_v;
               walk_ph <= 1'b1;
             end
           end
@@ -328,6 +345,7 @@ module qr_encoder #(
               row_fill <= 29'd0;
               bidx     <= 6'd0;
               walk_ph  <= 1'b0;
+              col6     <= 1'b0;
             end
           end
         endcase

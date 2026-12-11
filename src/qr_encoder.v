@@ -128,38 +128,36 @@ module qr_encoder #(
   // Next message byte, loaded on the clock before its first bit is used.
   wire load_msh = take && ((k == 10'd11) || (in_msg && (kk[2:0] == 3'd7) && ((k + 10'd1) < end_chars)));
 
-  // Balanced OR tree. The old loop was a 40-deep priority mux on the same
-  // cycle as the state bit, which is the max_ss path into msh.
-  wire [39:0] hit;
-  wire [7:0]  t0 [0:63];
-  wire [7:0]  t1 [0:31];
-  wire [7:0]  t2 [0:15];
-  wire [7:0]  t3 [0:7];
-  wire [7:0]  t4 [0:3];
-  wire [7:0]  t5 [0:1];
-  wire [7:0]  rd_byte = t5[0] | t5[1];
+  // Six muxes deep, selected by bidx. Slots 40..63 are 0 and fold away.
+  // The old loop was a priority chain on the same cycle as the state bit.
+  wire [7:0] m0 [0:63];
+  wire [7:0] m1 [0:31];
+  wire [7:0] m2 [0:15];
+  wire [7:0] m3 [0:7];
+  wire [7:0] m4 [0:3];
+  wire [7:0] m5 [0:1];
+  wire [7:0] rd_byte = bidx[5] ? m5[1] : m5[0];
   generate
-    for (gi = 0; gi < 40; gi = gi + 1) begin : g_hit
-      assign hit[gi] = (bidx == gi[5:0]);
-      assign t0[gi]  = hit[gi] ? chars[8*(MAX_LEN-1-gi) +: 8] : 8'h00;
+    for (gi = 0; gi < 40; gi = gi + 1) begin : g_src
+      assign m0[gi] = chars[8*(MAX_LEN-1-gi) +: 8];
     end
     for (gi = 40; gi < 64; gi = gi + 1) begin : g_pad
-      assign t0[gi] = 8'h00;
+      assign m0[gi] = 8'h00;
     end
-    for (gi = 0; gi < 32; gi = gi + 1) begin : g_t1
-      assign t1[gi] = t0[2*gi] | t0[2*gi+1];
+    for (gi = 0; gi < 32; gi = gi + 1) begin : g_m1
+      assign m1[gi] = bidx[0] ? m0[2*gi+1] : m0[2*gi];
     end
-    for (gi = 0; gi < 16; gi = gi + 1) begin : g_t2
-      assign t2[gi] = t1[2*gi] | t1[2*gi+1];
+    for (gi = 0; gi < 16; gi = gi + 1) begin : g_m2
+      assign m2[gi] = bidx[1] ? m1[2*gi+1] : m1[2*gi];
     end
-    for (gi = 0; gi < 8; gi = gi + 1) begin : g_t3
-      assign t3[gi] = t2[2*gi] | t2[2*gi+1];
+    for (gi = 0; gi < 8; gi = gi + 1) begin : g_m3
+      assign m3[gi] = bidx[2] ? m2[2*gi+1] : m2[2*gi];
     end
-    for (gi = 0; gi < 4; gi = gi + 1) begin : g_t4
-      assign t4[gi] = t3[2*gi] | t3[2*gi+1];
+    for (gi = 0; gi < 4; gi = gi + 1) begin : g_m4
+      assign m4[gi] = bidx[3] ? m3[2*gi+1] : m3[2*gi];
     end
-    for (gi = 0; gi < 2; gi = gi + 1) begin : g_t5
-      assign t5[gi] = t4[2*gi] | t4[2*gi+1];
+    for (gi = 0; gi < 2; gi = gi + 1) begin : g_m5
+      assign m5[gi] = bidx[4] ? m4[2*gi+1] : m4[2*gi];
     end
   endgenerate
 

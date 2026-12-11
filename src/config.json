@@ -23,10 +23,6 @@
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
 
-  "//": "The 1x2 tile has no empty sites for the default 20% slew and cap buffers.",
-  "PL_RESIZER_MAX_SLEW_MARGIN": 0,
-  "PL_RESIZER_MAX_CAP_MARGIN": 0,
-
   "//": "Fan-out and hold repair must use ordinary buffers. The delay cells cost 4 to 5 ns each at the slow corner.",
   "EXTRA_EXCLUDED_CELLS": ["*dlya*", "*dlyb*", "*dlyc*", "*dlyd*"],
 
@@ -67,13 +63,8 @@
 
   "FP_PDN_VPITCH": 38.87,
 
-  "//": "Clock. CTS legalization missed by 4 cells on run 48756086043. The root buffer stays at clkbuf_2, same as the Reed-Solomon gate fix.",
+  "//": "Clock",
   "RUN_CTS": 1,
-  "CTS_ROOT_BUFFER": "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2",
-  "CTS_CLK_BUFFERS": [
-    "gf180mcu_fd_sc_mcu7t5v0__clkbuf_1",
-    "gf180mcu_fd_sc_mcu7t5v0__clkbuf_2"
-  ],
 
   "//": "Don't generate power rings",
   "FP_PDN_MULTILAYER": 0,

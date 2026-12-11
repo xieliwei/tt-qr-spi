@@ -1,13 +1,14 @@
 `default_nettype none
 
-// QR version 3 function patterns (29 x 29), mask 0.
-// Data bits are not decoded here. The encoder walks placement order and
-// shifts them out one bit at a time.
+// QR version 3 module decode (29 x 29), mask 0.
+// is_func: module is a function pattern with value func_dark.
+// Otherwise the module shows codeword stream bit k XOR mask.
 module qr_render (
     input  wire [4:0] r,
     input  wire [4:0] c,
     output reg        is_func,
     output reg        func_dark,
+    output reg  [9:0] k,
     output wire       mask
 );
   // Format information: ECC L, mask 0
@@ -52,6 +53,60 @@ module qr_render (
     else if (r == 5'd6)                func_dark = ~c[0];
     else if (c == 5'd6)                func_dark = ~r[0];
     else                               is_func   = 1'b0;
+  end
+
+  // Data module bit index
+  reg  [3:0] j;
+  reg        left;
+  reg  [5:0] s;
+  reg  [4:0] t;
+  reg  [9:0] base;
+  wire       up = ~j[0];
+  always @* begin
+    if (c >= 5'd7) begin
+      j    = c_flip[4:1];
+      left = c[0];
+    end else begin
+      j    = 4'd11 + ((4'd5 - c[3:0]) >> 1);
+      left = ~c[0];
+    end
+    t = 5'd0;
+    if (j <= 4'd1) begin
+      t = up ? r_flip : r - 5'd9;
+      s = {t, left};
+    end else if (j <= 4'd3) begin
+      if (up) t = (r >= 5'd25) ? r_flip : 5'd23 - r;
+      else    t = (r <= 5'd19) ? r - 5'd9 : r - 5'd14;
+      s = {t, left};
+    end else if (j == 4'd4) begin
+      if (r >= 5'd25)      s = {r_flip, left};
+      else if (r >= 5'd20) s = 6'd8 + {1'b0, 5'd24 - r};
+      else if (r >= 5'd7)  s = 6'd13 + {5'd19 - r, left};
+      else                 s = 6'd39 + {5'd5 - r, left};
+    end else if (j <= 4'd9) begin
+      t = up ? r_flip - ((r < 5'd6) ? 5'd1 : 5'd0) : r - ((r > 5'd6) ? 5'd1 : 5'd0);
+      s = {t, left};
+    end else begin
+      t = up ? 5'd20 - r : r - 5'd9;
+      s = {t, left};
+    end
+    case (j)
+      4'd0:    base = 10'd0;
+      4'd1:    base = 10'd40;
+      4'd2:    base = 10'd80;
+      4'd3:    base = 10'd110;
+      4'd4:    base = 10'd140;
+      4'd5:    base = 10'd191;
+      4'd6:    base = 10'd247;
+      4'd7:    base = 10'd303;
+      4'd8:    base = 10'd359;
+      4'd9:    base = 10'd415;
+      4'd10:   base = 10'd471;
+      4'd11:   base = 10'd495;
+      4'd12:   base = 10'd519;
+      default: base = 10'd543;
+    endcase
+    k = base + {4'd0, s};
   end
 
   assign mask = ~(r[0] ^ c[0]);

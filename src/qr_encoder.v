@@ -44,7 +44,11 @@ module qr_encoder #(
 
   // Text latches. Data stays at the reset pattern until rst_q rises.
   // Enable uses rst_n only, so the latch closes while D is still the reset value.
-  wire       rst_d = !rst_n || !rst_q;
+  // Latch reset is its own flop. Sharing it with the FSM made the tools
+  // insert a delay-buffer chain that missed setup by 7 ns.
+  reg rst_mem;
+  always @(posedge clk) rst_mem <= rst_n;
+  wire       rst_d = !rst_mem || !rst_q;
   reg  [5:0] len;
   reg        we_q, inc_q;
   reg        text_open;
@@ -63,7 +67,7 @@ module qr_encoder #(
         assign d[bi] = RV[bi] ? wd1[bi] : wd0[bi];
       end
       latch #(8) l_mem (
-          .en((we_q && (len == gi[5:0])) || !rst_n),
+          .en((we_q && (len == gi[5:0])) || !rst_mem),
           .d(d),
           .q(chars[8*(MAX_LEN-1-gi) +: 8])
       );
@@ -81,7 +85,7 @@ module qr_encoder #(
   // Walk is two cycles. func_q and dark_q are captured the cycle before they
   // are used. walk_ph resets to 0, so those two have no reset pin.
   reg        walk_ph, col6;
-  reg        func_q, dark_q;
+  reg        func_q, dark_q, mask_q, bit_q;
   // phase==8 is known while phase==7, so the EC write mux does not wait on
   // the phase comparator.
   reg        do_rs;
@@ -291,7 +295,7 @@ module qr_encoder #(
           end
           S_FILL: begin
             if (walk_ph && col6) begin
-              row_fill[6] <= dark_q;
+              if (func_q) row_fill[6] <= dark_q;
               walk_ph    <= 1'b0;
               col6       <= 1'b0;
               state      <= S_IDLE;
@@ -299,7 +303,10 @@ module qr_encoder #(
               held_row   <= brow;
               need_fill  <= 1'b0;
             end else if (walk_ph) begin
-              if (wr == brow) row_fill[wc] <= dark_q;
+              if (wr == brow) begin
+                if (func_q) row_fill[wc] <= dark_q;
+                else        row_fill[wc] <= bit_q ^ mask_q;
+              end
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
@@ -323,7 +330,9 @@ module qr_encoder #(
               end
             end else if (walking) begin
               func_q  <= is_func;
-              dark_q  <= is_func ? func_dark : (bit_v ^ mask_w);
+              dark_q  <= func_dark;
+              mask_q  <= mask_w;
+              bit_q   <= bit_v;
               walk_ph <= 1'b1;
             end
           end

@@ -56,19 +56,18 @@ module hvsync_generator(clk, reset, hsync, vsync, display_on, hpos, vpos);
   end
 
   // vertical position counter
+  // Reset is an AND in front of the flops. Folded into the bit-0 toggle,
+  // that flop stayed X and the VGA word followed.
+  wire [9:0] vnext = !hmaxxed ? vpos : vmaxxed ? 10'd0 : vpos + 10'd1;
+  (* keep *) wire [9:0] vpos_d = {10{~reset}} & vnext;
+
   always @(posedge clk)
   begin
-    if (reset) begin
+    if (reset)
       vsync <= 1'b1;
-      vpos  <= 0;
-    end else begin
+    else
       vsync <= ~(vpos>=V_SYNC_START && vpos<=V_SYNC_END);
-      if (hmaxxed)
-        if (vmaxxed)
-          vpos <= 0;
-        else
-          vpos <= vpos + 1;
-    end
+    vpos <= vpos_d;
   end
 
   // display_on is set when beam is in "safe" visible frame

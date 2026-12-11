@@ -78,7 +78,7 @@ module qr_encoder #(
   reg [1:0]  state;
   reg [3:0]  phase;
   reg [9:0]  rk, fk;
-  reg [7:0]  sh, msh;
+  reg [7:0]  sh, msh, byte_q;
   // Byte-mux select. A flop, so the 40-way text mux does not wait on k.
   reg [5:0]  bidx;
   // Walk is two cycles. func_q and dark_q are captured the cycle before they
@@ -140,14 +140,19 @@ module qr_encoder #(
           assign e[gi] = 8'h00;
         end
       end
-      assign grp[gj] = e[0] | e[1] | e[2] | e[3] | e[4] | e[5] | e[6] | e[7];
+      // Balanced, same gates as a chain, so the byte select is three ORs deep.
+      wire [7:0] p0 = e[0] | e[1];
+      wire [7:0] p1 = e[2] | e[3];
+      wire [7:0] p2 = e[4] | e[5];
+      wire [7:0] p3 = e[6] | e[7];
+      assign grp[gj] = (p0 | p1) | (p2 | p3);
     end
   endgenerate
-  wire [7:0] rd_byte = (bidx[5:3] == 3'd0) ? grp[0]
-                     : (bidx[5:3] == 3'd1) ? grp[1]
-                     : (bidx[5:3] == 3'd2) ? grp[2]
-                     : (bidx[5:3] == 3'd3) ? grp[3]
-                     : grp[4];
+  // Binary pick. bidx 32..39 is group 4.
+  wire [7:0] grp_lo  = bidx[3] ? grp[1] : grp[0];
+  wire [7:0] grp_hi  = bidx[3] ? grp[3] : grp[2];
+  wire [7:0] grp_mid = bidx[4] ? grp_hi : grp_lo;
+  wire [7:0] rd_byte = bidx[5] ? grp[4] : grp_mid;
 
   wire [7:0] len8    = {2'b00, len};
   // end_chars[3] is ~len[0]. Using it keeps the pad off the len[0] net,
@@ -224,9 +229,14 @@ module qr_encoder #(
   assign sym_bit = row_disp[0];
 
   always @(posedge clk) begin
-    if (!rst_n) msh <= 8'd0;
-    else if (load_msh) msh <= rd_byte;
-    else if (take && in_msg) msh <= {msh[6:0], 1'b0};
+    if (!rst_n) begin
+      msh    <= 8'd0;
+      byte_q <= 8'd0;
+    end else begin
+      byte_q <= rd_byte;
+      if (load_msh) msh <= byte_q;
+      else if (take && in_msg) msh <= {msh[6:0], 1'b0};
+    end
   end
 
   always @(posedge clk) begin
@@ -279,6 +289,10 @@ module qr_encoder #(
           text_open <= 1'b0;
           dirty     <= 1'b1;
         end
+        // walk_ph is only set while filling, so the row write does not
+        // wait on the state bits.
+        if (walk_ph && col6)            row_fill[6]  <= dark_q;
+        else if (walk_ph && (wr == brow)) row_fill[wc] <= dark_q;
 
         case (state)
           S_RS: begin
@@ -299,7 +313,6 @@ module qr_encoder #(
           end
           S_FILL: begin
             if (walk_ph && col6) begin
-              row_fill[6] <= dark_q;
               walk_ph    <= 1'b0;
               col6       <= 1'b0;
               state      <= S_IDLE;
@@ -307,7 +320,6 @@ module qr_encoder #(
               held_row   <= brow;
               need_fill  <= 1'b0;
             end else if (walk_ph) begin
-              if (wr == brow) row_fill[wc] <= dark_q;
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))

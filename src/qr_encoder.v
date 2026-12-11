@@ -44,11 +44,12 @@ module qr_encoder #(
 
   // Text latches. Data stays at the reset pattern until rst_q rises.
   // Enable uses rst_n only, so the latch closes while D is still the reset value.
-  // Latch reset is its own flop. Sharing it with the FSM made the tools
-  // insert a delay-buffer chain that missed setup by 7 ns.
-  reg rst_mem;
-  always @(posedge clk) rst_mem <= rst_n;
-  wire       rst_d = !rst_mem || !rst_q;
+  // FSM reset is one flop removed from the text-latch enable, which is a
+  // huge net. On the placed chip that net was a chain of delay cells and
+  // missed setup by 7.171 ns.
+  reg rst_ctl;
+  always @(posedge clk) rst_ctl <= rst_n;
+  wire       rst_d = !rst_n || !rst_q;
   reg  [5:0] len;
   reg        we_q, inc_q;
   reg        text_open;
@@ -67,7 +68,7 @@ module qr_encoder #(
         assign d[bi] = RV[bi] ? wd1[bi] : wd0[bi];
       end
       latch #(8) l_mem (
-          .en((we_q && (len == gi[5:0])) || !rst_mem),
+          .en((we_q && (len == gi[5:0])) || !rst_n),
           .d(d),
           .q(chars[8*(MAX_LEN-1-gi) +: 8])
       );
@@ -85,7 +86,7 @@ module qr_encoder #(
   // Walk is two cycles. func_q and dark_q are captured the cycle before they
   // are used. walk_ph resets to 0, so those two have no reset pin.
   reg        walk_ph, col6;
-  reg        func_q, dark_q, mask_q, bit_q;
+  reg        func_q, dark_q;
   // phase==8 is known while phase==7, so the EC write mux does not wait on
   // the phase comparator.
   reg        do_rs;
@@ -200,7 +201,7 @@ module qr_encoder #(
   wire ec_clk;
   clock_gate ec_cg (.clk(clk), .en(ec_en), .gclk(ec_clk));
   always @(posedge ec_clk) begin
-    if (!rst_n || ec_clr) ecr <= {ECBITS{1'b0}};
+    if (!rst_ctl || ec_clr) ecr <= {ECBITS{1'b0}};
     else if (do_rs)       ecr <= ec_next;
     else                  ecr <= {ecr[ECBITS-2:0], ecr[ECBITS-1]};
   end
@@ -215,20 +216,20 @@ module qr_encoder #(
   // 29 symbol columns per scanline. A circular shift of 29 puts column 0
   // back at the output, so the next scanline of this module row repeats.
   always @(posedge clk) begin
-    if (!rst_n) row_disp <= 29'd0;
+    if (!rst_ctl) row_disp <= 29'd0;
     else if (grab) row_disp <= row_fill;
     else if (shift_col) row_disp <= {row_disp[0], row_disp[28:1]};
   end
   assign sym_bit = row_disp[0];
 
   always @(posedge clk) begin
-    if (!rst_n) msh <= 8'd0;
+    if (!rst_ctl) msh <= 8'd0;
     else if (load_msh) msh <= rd_byte;
     else if (take && in_msg) msh <= {msh[6:0], 1'b0};
   end
 
   always @(posedge clk) begin
-    if (!rst_n) begin
+    if (!rst_ctl) begin
       len        <= DEFAULT_LEN;
       we_q       <= 1'b0;
       inc_q      <= 1'b0;
@@ -295,7 +296,7 @@ module qr_encoder #(
           end
           S_FILL: begin
             if (walk_ph && col6) begin
-              if (func_q) row_fill[6] <= dark_q;
+              row_fill[6] <= dark_q;
               walk_ph    <= 1'b0;
               col6       <= 1'b0;
               state      <= S_IDLE;
@@ -303,10 +304,7 @@ module qr_encoder #(
               held_row   <= brow;
               need_fill  <= 1'b0;
             end else if (walk_ph) begin
-              if (wr == brow) begin
-                if (func_q) row_fill[wc] <= dark_q;
-                else        row_fill[wc] <= bit_q ^ mask_q;
-              end
+              if (wr == brow) row_fill[wc] <= dark_q;
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
@@ -330,9 +328,7 @@ module qr_encoder #(
               end
             end else if (walking) begin
               func_q  <= is_func;
-              dark_q  <= func_dark;
-              mask_q  <= mask_w;
-              bit_q   <= bit_v;
+              dark_q  <= is_func ? func_dark : (bit_v ^ mask_w);
               walk_ph <= 1'b1;
             end
           end

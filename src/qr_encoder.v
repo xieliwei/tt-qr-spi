@@ -2,10 +2,10 @@
 
 // QR version 3-L, byte mode. Text store and Reed-Solomon encoder.
 //
-// Text stays in latches. The codeword byte is chosen by bidx, a flop, and
-// registered before it enters the shifter. Placement walks one module at a
-// time on its own decoder. The finished row, function pattern and mask
-// included, sits in row_disp. VGA only shifts that row.
+// Text stays in latches. bidx, a flop, selects the byte that loads the shifter,
+// so that mux does not wait on the codeword counter. Placement walks one module
+// at a time on its own decoder: classify on one clock, paint the row on the
+// next. VGA only shifts the finished row.
 //
 // EC codewords are computed during vertical blanking after a text commit.
 module qr_encoder #(
@@ -75,18 +75,16 @@ module qr_encoder #(
   reg [1:0]  state;
   reg [3:0]  phase;
   reg [9:0]  rk, fk;
-  reg [7:0]  sh, msh, byte_q;
-  // Which text byte the shifter loads next. A flop, so the byte mux does not
-  // wait on the k comparator.
+  reg [7:0]  sh, msh;
+  // Byte-mux select. A flop, so the 40-way text mux does not wait on k.
   reg [5:0]  bidx;
-  // Walk is two cycles: decode, then use the registered function bit.
-  // func_q is a datapath pipe. It is written the cycle before walk_ph is
-  // read, and walk_ph resets to 0, so func_q has no reset pin.
+  // Walk is two cycles. func_q and dark_q are captured the cycle before they
+  // are used. walk_ph resets to 0, so those two have no reset pin.
   reg        walk_ph, col6;
-  reg        func_q, dark_q, mask_q, bit_q;
-  // phase==8 is known one cycle ahead (phase==7). Two copies so the EC
-  // write-select is not one net into all 120 flops. keep stops a merge.
-  (* keep *) reg do_rs0, do_rs1;
+  reg        func_q, dark_q;
+  // phase==8 is known while phase==7, so the EC write mux does not wait on
+  // the phase comparator.
+  reg        do_rs;
   reg [4:0]  right, vert;
   reg        j;
   reg        dirty, ec_valid, need_fill, held_valid;
@@ -125,15 +123,28 @@ module qr_encoder #(
   // Next message byte, loaded on the clock before its first bit is used.
   wire load_msh = take && ((k == 10'd11) || (in_msg && (kk[2:0] == 3'd7) && ((k + 10'd1) < end_chars)));
 
-  // Same select loop as the netlist that placed, but bidx is a flop.
-  // A wide mux tree missed detailed placement by 22 cells.
-  reg [7:0] rd_byte;
-  integer   ii;
-  always @* begin
-    rd_byte = 8'h00;
-    for (ii = 0; ii < MAX_LEN; ii = ii + 1)
-      if (bidx == ii[5:0]) rd_byte = chars[8*(MAX_LEN-1-ii) +: 8];
-  end
+  // Eight-deep groups, then a 5-way pick. A 40-deep chain was the slow
+  // path; a full binary tree missed placement by 22 cells.
+  wire [7:0] grp [0:4];
+  genvar gj;
+  generate
+    for (gj = 0; gj < 5; gj = gj + 1) begin : g_grp
+      wire [7:0] e [0:7];
+      for (gi = 0; gi < 8; gi = gi + 1) begin : g_e
+        if ((8*gj + gi) < MAX_LEN) begin : g_hit
+          assign e[gi] = (bidx[2:0] == gi[2:0]) ? chars[8*(MAX_LEN-1-(8*gj+gi)) +: 8] : 8'h00;
+        end else begin : g_pad
+          assign e[gi] = 8'h00;
+        end
+      end
+      assign grp[gj] = e[0] | e[1] | e[2] | e[3] | e[4] | e[5] | e[6] | e[7];
+    end
+  endgenerate
+  wire [7:0] rd_byte = (bidx[5:3] == 3'd0) ? grp[0]
+                     : (bidx[5:3] == 3'd1) ? grp[1]
+                     : (bidx[5:3] == 3'd2) ? grp[2]
+                     : (bidx[5:3] == 3'd3) ? grp[3]
+                     : grp[4];
 
   wire [7:0] len8    = {2'b00, len};
   wire [7:0] pad     = k[3] ^ len[0] ? 8'h11 : 8'hEC;
@@ -177,18 +188,17 @@ module qr_encoder #(
   endgenerate
 
   wire ec_clr = (state == S_RS) && (phase == 4'd0) && (rk == 10'd0);
-  wire rs_now = do_rs0 | do_rs1;
-  wire ec_en  = ~rst_n || ec_clr || rs_now || ec_rot;
+  // Flop, so reset does not have to race the gated clock.
+  reg  ec_pulse;
+  wire ec_en = ec_pulse;
+  wire arm_clear = (state == S_IDLE) && !text_open && dirty && vblank;
+  wire arm_rot   = walking && !walk_ph && !is_func && in_ec;
   wire ec_clk;
   clock_gate ec_cg (.clk(clk), .en(ec_en), .gclk(ec_clk));
-  wire [ECBITS-1:0] ec_rot_v = {ecr[ECBITS-2:0], ecr[ECBITS-1]};
   always @(posedge ec_clk) begin
     if (!rst_n || ec_clr) ecr <= {ECBITS{1'b0}};
-    else begin
-      // Each select drives half the register. Both flops carry the same bit.
-      ecr[59:0]    <= do_rs0 ? ec_next[59:0]    : {ecr[58:0], ec_rot_v[0]};
-      ecr[119:60]  <= do_rs1 ? ec_next[119:60]  : {ecr[118:60], ecr[59]};
-    end
+    else if (do_rs)       ecr <= ec_next;
+    else                  ecr <= {ecr[ECBITS-2:0], ecr[ECBITS-1]};
   end
 
   wire [5:0] show_r6 = qy - 6'd4;
@@ -208,14 +218,9 @@ module qr_encoder #(
   assign sym_bit = row_disp[0];
 
   always @(posedge clk) begin
-    if (!rst_n) begin
-      msh    <= 8'd0;
-      byte_q <= 8'd0;
-    end else begin
-      byte_q <= rd_byte;
-      if (load_msh) msh <= byte_q;
-      else if (take && in_msg) msh <= {msh[6:0], 1'b0};
-    end
+    if (!rst_n) msh <= 8'd0;
+    else if (load_msh) msh <= rd_byte;
+    else if (take && in_msg) msh <= {msh[6:0], 1'b0};
   end
 
   always @(posedge clk) begin
@@ -242,8 +247,8 @@ module qr_encoder #(
       bidx       <= 6'd0;
       walk_ph    <= 1'b0;
       col6       <= 1'b0;
-      do_rs0     <= 1'b0;
-      do_rs1     <= 1'b0;
+      do_rs      <= 1'b0;
+      ec_pulse   <= 1'b1;
     end else begin
       we_q  <= wr_valid && (len < MAX_LEN) && !wr_start;
       inc_q <= we_q;
@@ -258,8 +263,8 @@ module qr_encoder #(
         bidx       <= 6'd0;
         walk_ph    <= 1'b0;
         col6       <= 1'b0;
-        do_rs0     <= 1'b0;
-        do_rs1     <= 1'b0;
+        do_rs      <= 1'b0;
+        ec_pulse   <= 1'b0;
       end else begin
         if (inc_q) len <= len + 6'd1;
         if (commit) begin
@@ -286,7 +291,7 @@ module qr_encoder #(
           end
           S_FILL: begin
             if (walk_ph && col6) begin
-              if (func_q) row_fill[6] <= dark_q;
+              row_fill[6] <= dark_q;
               walk_ph    <= 1'b0;
               col6       <= 1'b0;
               state      <= S_IDLE;
@@ -294,10 +299,7 @@ module qr_encoder #(
               held_row   <= brow;
               need_fill  <= 1'b0;
             end else if (walk_ph) begin
-              if (wr == brow) begin
-                if (func_q) row_fill[wc] <= dark_q;
-                else        row_fill[wc] <= bit_q ^ mask_q;
-              end
+              if (wr == brow) row_fill[wc] <= dark_q;
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))
@@ -321,9 +323,7 @@ module qr_encoder #(
               end
             end else if (walking) begin
               func_q  <= is_func;
-              dark_q  <= func_dark;
-              mask_q  <= mask_w;
-              bit_q   <= bit_v;
+              dark_q  <= is_func ? func_dark : (bit_v ^ mask_w);
               walk_ph <= 1'b1;
             end
           end
@@ -350,8 +350,8 @@ module qr_encoder #(
           end
         endcase
         if (load_msh) bidx <= bidx + 6'd1;
-        do_rs0 <= (state == S_RS) && (phase == 4'd7);
-        do_rs1 <= (state == S_RS) && (phase == 4'd7);
+        do_rs    <= (state == S_RS) && (phase == 4'd7);
+        ec_pulse <= arm_clear || ((state == S_RS) && (phase == 4'd7)) || arm_rot;
 
         if (grab) begin
           held_valid <= 1'b0;

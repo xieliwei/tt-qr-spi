@@ -5,16 +5,15 @@ byte mode, mask 0, up to 40 characters) and shown on a 640x480 VGA display
 (25.175 MHz clock, 60 Hz refresh). Each module is 12 x 12 pixels, with a 4-module quiet
 zone. The dark, light and background colours are programmable.
 
-25.175 MHz is the VGA pixel clock and the clock used in simulation. Video is
-about 60 Hz, so the encoder may use on the order of a frame (about 420,000 clocks)
-and still refresh once per frame. Scan-out does not do that work. It shifts a
-cached 29-bit row that already contains the function pattern, the mask and the
-data bit. Building one row takes about 2,400 clocks, and the beam spends 9,600
+25.175 MHz is the VGA pixel clock and the clock used in simulation. Scan-out
+shifts a cached 29-bit row that already contains the function pattern, the mask
+and the data bit. Building one row walks the symbol twice per module (classify,
+then paint) and then paints column 6, about 1,700 clocks. The beam spends 9,600
 clocks on each module row.
 
-Text is stored in a latch RAM. Reed-Solomon runs in vertical blank after a text
-commit. Placement then walks one module at a time: classify the coordinate,
-paint the module on the next clock, and write the row. A new code is shown from
+Text is stored in a latch RAM. A counter flop selects the byte that loads the
+shifter. Reed-Solomon runs in vertical blank after a text commit. Placement then
+walks one module at a time on its own pattern decoder. A new code is shown from
 the next frame.
 
 After reset the display shows `tinytapeout.com`. Hold `rst_n` low for at least
@@ -56,24 +55,22 @@ zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
 ## Physical / timing
 
-The last completed GDS is commit `cbb845a`, run 48715252787. That netlist places
-on a 1×2 tile (die 346.64 × 325.36 µm, core 107,931 µm², utilisation 90.9%).
-Hold is met at all nine corners. The smallest hold slack is +0.11 ns. At a
-39.722 ns period the typical and fast corners meet setup (nom_tt slack +16.66 ns).
-The three slow corners miss. Worst is max_ss at 125 °C and 3.0 V:
+Two completed GDS runs have been timed at 39.722 ns. Commit `cbb845a`
+(run 48715252787) uses the default clock buffers: max_ss setup −8.109 ns
+(arrival 50.82 ns, required 42.71 ns, TNS −259.60 ns, 59 paths), nom_ss −6.363 ns,
+min_ss −5.053 ns, nom_tt +16.66 ns. Hold is met; the smallest hold slack there
+is +0.112 ns. The worst path is `enc.state[1]` through the text-byte mux to
+`enc.msh[5]`.
 
-- max_ss_125C_3v00 setup slack −8.109 ns (arrival 50.82 ns, required 42.71 ns, TNS −259.60 ns, 59 paths)
-- nom_ss_125C_3v00 setup slack −6.363 ns
-- min_ss_125C_3v00 setup slack −5.053 ns
-
-The worst max_ss path starts at `enc.state[1]` and ends at `enc.msh[5]`. The
-next family starts at `enc.state[2]`, goes through `enc.mod_func`, and ends in
-`enc.row_fill`. This netlist takes both off the scan-out clock. The text byte
-is registered in `byte_q` before the shifter, and the pattern bit, its colour
-and the mask are registered before they are written into the row. A wide byte
-mux missed detailed placement by 22 cells, so the select stays the small loop.
-A full 29×29 latch matrix does not fit beside the text RAM: that GDS had 4,457
-sites free, and 841 latches are about 16,800 sites. One voice remains.
+Commit `f16c929` (run 48757482922) places, and precheck and the gate-level test
+passed, but the clock tree is only `clkbuf_2`. max_ss setup is −23.010 ns
+(arrival 67.81 ns, required 44.80 ns, TNS −602.96 ns, 126 paths), nom_ss −19.325 ns,
+min_ss −16.245 ns, nom_tt +10.48 ns. Hold still meets; the smallest hold slack
+is +0.030 ns. That worst path starts at `enc.bidx[0]` and ends at `enc.msh[6]`.
+The byte select is five groups of eight, not a 40-deep chain. The
+Reed-Solomon clock-gate enable is a flip-flop, so reset does not have to race
+that gate. One voice remains. Post-route slack for this netlist is whatever
+the next GDS report measures.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

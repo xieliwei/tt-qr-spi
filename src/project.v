@@ -31,15 +31,10 @@ module tt_um_qr_spi(
   localparam [9:0] QY0 = 10'd18;
   localparam [5:0] QN  = 6'd37;
 
-  (* keep *) reg rst_s;
-  (* keep *) reg rst_spi;
-  (* keep *) reg rst_enc;
-  reg rst_q;
+  reg rst_s, rst_q;
   always @(posedge clk) begin
-    rst_s   <= rst_n;
-    rst_spi <= rst_n;
-    rst_enc <= rst_n;
-    rst_q   <= rst_s;
+    rst_s <= rst_n;
+    rst_q <= rst_s;
   end
 
   wire hsync, vsync, video_active;
@@ -59,7 +54,7 @@ module tt_um_qr_spi(
   wire [7:0] spi_byte;
 
   spi_slave spi(
-    .clk(clk), .rst_n(rst_spi),
+    .clk(clk), .rst_n(rst_s),
     .cs_n(ui_in[0]), .sck(ui_in[1]), .mosi(ui_in[2]),
     .byte_valid(spi_valid), .byte_out(spi_byte), .first(spi_first), .cs_rise(spi_end)
   );
@@ -145,7 +140,7 @@ module tt_um_qr_spi(
   wire quiet = hact && vact;
 
   qr_encoder #(.MAX_LEN(TEXT_LEN)) enc(
-    .clk(clk), .rst_n(rst_enc), .rst_q(rst_q),
+    .clk(clk), .rst_n(rst_s), .rst_q(rst_q),
     .wr_start(cmd_valid & spi_byte[7]),
     .wr_valid(data_valid & text_mode),
     .wr_byte(spi_byte),

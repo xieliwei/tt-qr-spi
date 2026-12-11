@@ -27,6 +27,9 @@
   "PL_RESIZER_MAX_SLEW_MARGIN": 0,
   "PL_RESIZER_MAX_CAP_MARGIN": 0,
 
+  "//": "Fan-out and hold repair must use ordinary buffers. The delay cells cost 4 to 5 ns each at the slow corner.",
+  "EXTRA_EXCLUDED_CELLS": ["*dlya*", "*dlyb*", "*dlyc*", "*dlyd*"],
+
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,
   "LINTER_INCLUDE_PDK_MODELS": 1,

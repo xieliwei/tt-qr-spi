@@ -56,6 +56,10 @@ module hvsync_generator(clk, reset, hsync, vsync, display_on, hpos, vpos);
   end
 
   // vertical position counter
+  // vnext is kept as a net so reset is the last gate before each vpos flop.
+  // Folded into the bit-0 toggle, reset left that flop at X in gate-level simulation.
+  (* keep *) wire [9:0] vnext = !hmaxxed ? vpos : vmaxxed ? 10'd0 : vpos + 10'd1;
+
   always @(posedge clk)
   begin
     if (reset) begin
@@ -63,11 +67,7 @@ module hvsync_generator(clk, reset, hsync, vsync, display_on, hpos, vpos);
       vpos  <= 0;
     end else begin
       vsync <= ~(vpos>=V_SYNC_START && vpos<=V_SYNC_END);
-      if (hmaxxed)
-        if (vmaxxed)
-          vpos <= 0;
-        else
-          vpos <= vpos + 1;
+      vpos  <= vnext;
     end
   end
 

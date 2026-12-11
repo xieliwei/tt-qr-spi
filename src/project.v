@@ -158,11 +158,14 @@ module tt_um_qr_spi(
   end
 
   // B: function pattern for this module. The data bit is a flip-flop in the encoder.
-  // The row fill does not mux its coordinates into this decoder.
   wire       r_func, r_fdark, r_mask;
+  wire       walk_en;
+  wire [4:0] walk_r, walk_c;
+  wire [4:0] dec_r = walk_en ? walk_r : a_r;
+  wire [4:0] dec_c = walk_en ? walk_c : a_c;
 
   qr_render render(
-    .r(a_r), .c(a_c),
+    .r(dec_r), .c(dec_c),
     .is_func(r_func), .func_dark(r_fdark), .mask(r_mask)
   );
 
@@ -192,6 +195,8 @@ module tt_um_qr_spi(
     .commit(spi_end & text_mode),
     .vblank(vblank),
     .pix_x(pix_x), .qx(qx), .qy(qy), .sx(sx), .sy(sy),
+    .mod_func(r_func),
+    .walk_en(walk_en), .walk_r(walk_r), .walk_c(walk_c),
     .sym_bit(sym_bit)
   );
 

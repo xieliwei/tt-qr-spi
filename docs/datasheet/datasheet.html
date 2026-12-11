@@ -72,7 +72,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
 <header class="mast">
   <div class="wrap">
     <h1 class="pn">TT_QR_SPI</h1>
-    <div class="meta"><b>PRELIMINARY</b><br>Rev 0.7, December 2026<br>Author: xieliwei</div>
+    <div class="meta"><b>PRELIMINARY</b><br>Rev 0.8, December 2026<br>Author: xieliwei</div>
     <p class="sub">SPI-programmable QR code generator with VGA output and four-voice audio</p>
   </div>
 </header>
@@ -125,7 +125,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
       </table>
     </div>
   </div>
-  <p class="note">The clock is 25.175 MHz (39.722 ns). Post-route setup and hold are met at all nine corners. The smallest setup slack is +7.14 ns, on max_ss at 125 °C and 3.0 V. The smallest hold slack is +0.17 ns, on min_ff at −40 °C and 3.6 V. Static timing covers the flip-flop paths. The 382 latches that hold the text, colours and voice periods are loaded by a one-clock write strobe and are not timed by the flow. Numbers are from GDS run 48839614908, commit <code>401519f</code>.</p>
+  <p class="note">The clock is 25.175 MHz (39.722 ns). Post-route setup and hold are met at all nine corners. The smallest setup slack is +6.16 ns, on max_ss at 125 °C and 3.0 V. The smallest hold slack is +0.17 ns, on min_ff at −40 °C and 3.6 V. Sign-off timing includes the 382 latches that hold the text, colours and voice periods. The layout is the one from GDS run 48839614908, commit <code>401519f</code>.</p>
 
   <figure>
     <div class="fig-scroll">
@@ -250,7 +250,7 @@ svg .a{fill:none;stroke:var(--acc);stroke-width:1.6}
     </tbody>
   </table>
   </div>
-  <p class="note">Static timing was signed off at 25.175 MHz only, so that is also the maximum. Setup slack at that period is +7.14 ns on the slowest corner (max_ss, 125 °C, 3.0 V). See Table 16.</p>
+  <p class="note">Static timing was signed off at 25.175 MHz only, so that is also the maximum. Setup slack at that period is +6.16 ns on the slowest corner (max_ss, 125 °C, 3.0 V). See Table 16.</p>
   <div class="scroll">
   <table>
     <caption><b>Table 5.</b> I/O DC characteristics, V<sub>DDIO</sub> = 4.5 V to 5.5 V, T<sub>J</sub> = −40 °C to 125 °C</caption>
@@ -495,7 +495,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
       <tr><td>Cell area, excluding fill</td><td class="n">93,487 µm²</td></tr>
       <tr><td>Instance utilisation</td><td class="n">86.6%</td></tr>
       <tr><td>Timing constraint</td><td class="n">39.722 ns (25.175 MHz)</td></tr>
-      <tr><td>Setup</td><td class="n">Met at all 9 corners (smallest slack +7.14 ns)</td></tr>
+      <tr><td>Setup</td><td class="n">Met at all 9 corners (smallest slack +6.16 ns)</td></tr>
       <tr><td>Hold</td><td class="n">Met at all 9 corners (smallest slack +0.17 ns)</td></tr>
       <tr><td>DRC, LVS, antenna</td><td class="n">Clean</td></tr>
       <tr><td>Core power estimate (tt)</td><td class="n">7.7 mW</td></tr>
@@ -504,22 +504,22 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   </div>
   <div class="scroll">
   <table>
-    <caption><b>Table 16.</b> Post-PnR slack at 39.722 ns, commit <code>401519f</code>, Actions run 48839614908. Copied from the OpenSTA summary.</caption>
+    <caption><b>Table 16.</b> Post-PnR sign-off slack at 39.722 ns with <code>src/signoff.sdc</code>, latches included. Layout of commit <code>401519f</code>, Actions run 48839614908.</caption>
     <thead><tr><th>Corner</th><th class="n">Setup WNS, ns</th><th class="n">Setup viol.</th><th class="n">Hold WNS, ns</th><th class="n">Hold viol.</th><th>Result</th></tr></thead>
     <tbody>
-      <tr><td>nom_tt_025C_3v30</td><td class="n">+23.79</td><td class="n">0</td><td class="n">+0.51</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>nom_ss_125C_3v00</td><td class="n">+8.37</td><td class="n">0</td><td class="n">+1.32</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>nom_tt_025C_3v30</td><td class="n">+23.14</td><td class="n">0</td><td class="n">+0.51</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>nom_ss_125C_3v00</td><td class="n">+7.13</td><td class="n">0</td><td class="n">+1.32</td><td class="n">0</td><td>MET</td></tr>
       <tr><td>nom_ff_n40C_3v60</td><td class="n">+28.98</td><td class="n">0</td><td class="n">+0.17</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>min_tt_025C_3v30</td><td class="n">+24.32</td><td class="n">0</td><td class="n">+0.51</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>min_ss_125C_3v00</td><td class="n">+9.38</td><td class="n">0</td><td class="n">+1.32</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>min_tt_025C_3v30</td><td class="n">+23.58</td><td class="n">0</td><td class="n">+0.51</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>min_ss_125C_3v00</td><td class="n">+7.92</td><td class="n">0</td><td class="n">+1.32</td><td class="n">0</td><td>MET</td></tr>
       <tr><td>min_ff_n40C_3v60</td><td class="n">+29.02</td><td class="n">0</td><td class="n">+0.17</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>max_tt_025C_3v30</td><td class="n">+23.15</td><td class="n">0</td><td class="n">+0.52</td><td class="n">0</td><td>MET</td></tr>
-      <tr><td>max_ss_125C_3v00</td><td class="n">+7.14</td><td class="n">0</td><td class="n">+1.33</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>max_tt_025C_3v30</td><td class="n">+22.55</td><td class="n">0</td><td class="n">+0.52</td><td class="n">0</td><td>MET</td></tr>
+      <tr><td>max_ss_125C_3v00</td><td class="n">+6.16</td><td class="n">0</td><td class="n">+1.33</td><td class="n">0</td><td>MET</td></tr>
       <tr><td>max_ff_n40C_3v60</td><td class="n">+28.92</td><td class="n">0</td><td class="n">+0.17</td><td class="n">0</td><td>MET</td></tr>
     </tbody>
   </table>
   </div>
-  <p>GDS, precheck and gate-level simulation passed on run 48839614908. On max_ss at 125 °C and 3.0 V the critical path is <code>enc.k[0]</code> through the codeword-bit mux into the bit register: arrival 35.53 ns, required 42.67 ns, slack +7.14 ns. Buffer repair is not allowed to use the library's delay cells. The same source built with them (run 48611875081) missed max_ss setup by 29.86 ns on this path. Audio runs on <code>clk</code> with a tick enable. The Reed–Solomon register uses one clock gate.</p>
+  <p>GDS, precheck and gate-level simulation passed on run 48839614908. On max_ss at 125 °C and 3.0 V the critical path is a text RAM latch through the codeword-bit mux into the bit register: arrival 36.43 ns, required 42.59 ns, slack +6.16 ns. Sign-off declares the latch write strobe as a clock. Write data must settle before the latch opens and must not change until one clock after it closes. Place and route use the default constraints. Buffer repair is not allowed to use the library's delay cells. The same source built with them (run 48611875081) missed max_ss setup by 29.86 ns on this path. Audio runs on <code>clk</code> with a tick enable. The Reed–Solomon register uses one clock gate.</p>
 </section>
 
 <section id="rev">
@@ -527,6 +527,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   <table>
     <thead><tr><th>Revision</th><th>Date</th><th>Changes</th></tr></thead>
     <tbody>
+      <tr><td>0.8</td><td>December 2026</td><td>Sign-off timing now includes the latches (<code>src/signoff.sdc</code>). Same layout as Rev 0.7. Setup and hold met at all nine corners, max_ss setup slack +6.16 ns on the text RAM read path</td></tr>
       <tr><td>0.7</td><td>December 2026</td><td>GDS run 48839614908, commit 401519f. Four voices and the shared codeword read again. Delay cells kept out of buffer repair. Setup and hold met at all nine corners at 25.175 MHz, max_ss setup slack +7.14 ns</td></tr>
       <tr><td>0.6</td><td>December 2026</td><td>GDS run 48665070245, commit 9e5923c. Codeword readout is a byte shifter. One voice. VGA clock remains 25.175 MHz. max_ss setup slack −8.11 ns. Hold met</td></tr>
       <tr><td>0.5</td><td>December 2026</td><td>GDS run 48634641153. Parallel codeword mux. max_ss setup slack −29.86 ns</td></tr>
@@ -538,7 +539,7 @@ CS_n low, 08 00 00 00 00 00 00 00 00, CS_n high
   </table>
 </section>
 </main>
-<footer><div class="wrap">TT_QR_SPI preliminary datasheet, Rev 0.7. Numbers are from RTL, gate-level simulation and GDS run 48839614908, and may change.</div></footer>
+<footer><div class="wrap">TT_QR_SPI preliminary datasheet, Rev 0.8. Numbers are from RTL, gate-level simulation and GDS run 48839614908, and may change.</div></footer>
 <script>
 {
   for (const b of document.querySelectorAll('[data-copy]')) {

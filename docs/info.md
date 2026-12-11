@@ -53,10 +53,10 @@ zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
 - Footprint: Tiny Tapeout 1×2, die 346.64 × 325.36 µm, core 107,931 µm², utilisation 86.6% (3,873 cells excluding fill).
 - Constraint: 39.722 ns (25.175 MHz). Setup and hold are met at all 9 corners, with no violating paths.
-- Setup slack: max_ss +7.14 ns, nom_ss +8.37 ns, min_ss +9.38 ns (125 °C, 3.0 V); nom_tt +23.79 ns.
+- Setup slack: max_ss +6.16 ns, nom_ss +7.13 ns, min_ss +7.92 ns (125 °C, 3.0 V); nom_tt +23.14 ns.
 - Hold slack: smallest +0.17 ns (min_ff, −40 °C, 3.6 V).
-- Critical path on max_ss: `enc.k[0]` through the codeword-bit mux into the bit register (arrival 35.53 ns, required 42.67 ns).
-- Static timing covers the flip-flop paths. The 382 latches (text, colours, voice periods) are loaded by a one-clock write strobe and are not timed by the flow.
+- Critical path on max_ss: a text RAM latch through the codeword-bit mux into the bit register (arrival 36.43 ns, required 42.59 ns).
+- Sign-off timing uses `src/signoff.sdc`, which declares the write strobe of the 382 latches (text, colours, voice periods) as a clock, so their write and read paths are timed. Place and route use the default constraints, so the layout is unchanged.
 - DRC, LVS and antenna clean. Precheck and the gate-level test passed.
 - Buffer repair is not allowed to use the delay cells (`dly*`). With them, the same netlist missed slow-corner setup by several nanoseconds.
 

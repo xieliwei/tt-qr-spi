@@ -26,6 +26,9 @@
   "//": "Fan-out and hold repair must use ordinary buffers. The delay cells cost 4 to 5 ns each at the slow corner.",
   "EXTRA_EXCLUDED_CELLS": ["*dlya*", "*dlyb*", "*dlyc*", "*dlyd*"],
 
+  "//": "Sign-off STA also times the latches. Place and route keep the default constraints.",
+  "SIGNOFF_SDC_FILE": "dir::signoff.sdc",
+
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,
   "LINTER_INCLUDE_PDK_MODELS": 1,

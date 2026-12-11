@@ -8,7 +8,7 @@ zone. The dark, light and background colours are programmable.
 25.175 MHz is the VGA pixel clock and the clock used in simulation. Scan-out
 shifts a cached 29-bit row that already contains the function pattern, the mask
 and the data bit. Building one row walks the symbol twice per module (classify,
-then paint) and then paints column 6, about 1,700 clocks. The beam spends 9,600
+then paint) and then paints column 6, about 1,200 clocks. The beam spends 9,600
 clocks on each module row.
 
 Text is stored in a latch RAM. A counter flop selects the byte that loads the
@@ -55,22 +55,23 @@ zxing-cpp. The audio test measures the voice frequencies on `uio[7]`.
 
 ## Physical / timing
 
-Two completed GDS runs have been timed at 39.722 ns. Commit `cbb845a`
-(run 48715252787) uses the default clock buffers: max_ss setup −8.109 ns
+Commit `cbb845a`, run 48715252787, at 39.722 ns: max_ss setup −8.109 ns
 (arrival 50.82 ns, required 42.71 ns, TNS −259.60 ns, 59 paths), nom_ss −6.363 ns,
-min_ss −5.053 ns, nom_tt +16.66 ns. Hold is met; the smallest hold slack there
-is +0.112 ns. The worst path is `enc.state[1]` through the text-byte mux to
-`enc.msh[5]`.
+min_ss −5.053 ns, nom_tt +16.66 ns. Hold met, smallest hold slack +0.112 ns.
+The worst path is `enc.state[1]` through the text-byte mux to `enc.msh[5]`.
+The next family is `enc.state[2]` through the shared pattern decoder into
+`enc.row_fill`.
 
-Commit `f16c929` (run 48757482922) places, and precheck and the gate-level test
-passed, but the clock tree is only `clkbuf_2`. max_ss setup is −23.010 ns
-(arrival 67.81 ns, required 44.80 ns, TNS −602.96 ns, 126 paths), nom_ss −19.325 ns,
-min_ss −16.245 ns, nom_tt +10.48 ns. Hold still meets; the smallest hold slack
-is +0.030 ns. That worst path starts at `enc.bidx[0]` and ends at `enc.msh[6]`.
-The byte select is five groups of eight, not a 40-deep chain, and the clock
-buffers are the default ones from the −8.109 ns run. The Reed-Solomon
-clock-gate enable is a flip-flop. One voice remains. Slack for this combination
-has not been measured yet.
+Commit `acf6694`, run 48761874474, is the scan-out change. Precheck and the
+gate-level test passed. Utilisation 88.8% (4,105 cells). At the same 39.722 ns
+period: max_ss −7.171 ns (TNS −220.07 ns, 54 paths), nom_ss −5.623 ns,
+min_ss −4.340 ns, nom_tt +16.80 ns. Hold met, smallest hold slack +0.131 ns.
+The worst max_ss path is `enc.rst_n` through a chain of delay cells.
+`enc.len[0]` is −4.764 ns and `enc.state[1]` is −1.086 ns. Giving the latches
+their own reset flop made the gate-level test see X on the VGA pins and moved
+max_ss to −12.379 ns, so that flop is not in this netlist. The clock stays
+25.175 MHz. One voice. A 29×29 latch picture is about 16,800 sites and the
+core has about 5,500 free, so it does not fit.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

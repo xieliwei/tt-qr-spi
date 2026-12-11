@@ -44,11 +44,6 @@ module qr_encoder #(
 
   // Text latches. Data stays at the reset pattern until rst_q rises.
   // Enable uses rst_n only, so the latch closes while D is still the reset value.
-  // FSM reset is one flop removed from the text-latch enable, which is a
-  // huge net. On the placed chip that net was a chain of delay cells and
-  // missed setup by 7.171 ns.
-  reg rst_ctl;
-  always @(posedge clk) rst_ctl <= rst_n;
   wire       rst_d = !rst_n || !rst_q;
   reg  [5:0] len;
   reg        we_q, inc_q;
@@ -201,7 +196,7 @@ module qr_encoder #(
   wire ec_clk;
   clock_gate ec_cg (.clk(clk), .en(ec_en), .gclk(ec_clk));
   always @(posedge ec_clk) begin
-    if (!rst_ctl || ec_clr) ecr <= {ECBITS{1'b0}};
+    if (!rst_n || ec_clr) ecr <= {ECBITS{1'b0}};
     else if (do_rs)       ecr <= ec_next;
     else                  ecr <= {ecr[ECBITS-2:0], ecr[ECBITS-1]};
   end
@@ -216,20 +211,20 @@ module qr_encoder #(
   // 29 symbol columns per scanline. A circular shift of 29 puts column 0
   // back at the output, so the next scanline of this module row repeats.
   always @(posedge clk) begin
-    if (!rst_ctl) row_disp <= 29'd0;
+    if (!rst_n) row_disp <= 29'd0;
     else if (grab) row_disp <= row_fill;
     else if (shift_col) row_disp <= {row_disp[0], row_disp[28:1]};
   end
   assign sym_bit = row_disp[0];
 
   always @(posedge clk) begin
-    if (!rst_ctl) msh <= 8'd0;
+    if (!rst_n) msh <= 8'd0;
     else if (load_msh) msh <= rd_byte;
     else if (take && in_msg) msh <= {msh[6:0], 1'b0};
   end
 
   always @(posedge clk) begin
-    if (!rst_ctl) begin
+    if (!rst_n) begin
       len        <= DEFAULT_LEN;
       we_q       <= 1'b0;
       inc_q      <= 1'b0;

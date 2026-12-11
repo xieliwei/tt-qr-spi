@@ -72,8 +72,13 @@ Commit `0269e13`, run 48772984887: max_ss −3.647 ns, nom_ss −1.681 ns,
 min_ss −0.010 ns, hold +0.078 ns. Precheck passed. The gate-level test saw X
 on `uo_out` at the first frame sample. `dark_q` had no reset, and the row
 write uses it whenever `walk_ph` is set. `func_q`, `hsync_d` and `vsync_d`
-reset to 0 here. Slack for this build is not measured yet. One voice. The
-clock stays 25.175 MHz. Setup at 25.175 MHz is still not closed.
+reset to 0 here. That did not clear the gate-level X. `hvsync_gen.vpos[0]`
+was still X after reset: synthesis had folded the reset into the bit-0 toggle,
+so the flop never became 0. `vact` went X on the first vertical compare, then
+`uo_out[5]`, `uo_out[3]` and `uo_out[2]` at the first captured pixel. Reset is
+now an AND in front of `vpos`. Commit `479f87a` measured max_ss −1.461 ns,
+nom_ss −0.237 ns, min_ss +0.782 ns, hold +0.206 ns. This change is not timed
+yet. One voice. The clock stays 25.175 MHz. Setup at 25.175 MHz is still not closed.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.
 

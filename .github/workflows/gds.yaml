@@ -2,6 +2,10 @@ name: gds
 
 on:
   push:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 jobs:

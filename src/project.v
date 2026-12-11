@@ -173,10 +173,17 @@ module tt_um_qr_spi(
     else                           rgb <= col_bg;
   end
 
+  // These flops have no other reset. In the gate netlist they power up X
+  // and that X is still on uo_out when the first frame is sampled.
   reg [2:0] hsync_d, vsync_d;
   always @(posedge clk) begin
-    hsync_d <= {hsync_d[1:0], hsync};
-    vsync_d <= {vsync_d[1:0], vsync};
+    if (!rst_s) begin
+      hsync_d <= 3'd0;
+      vsync_d <= 3'd0;
+    end else begin
+      hsync_d <= {hsync_d[1:0], hsync};
+      vsync_d <= {vsync_d[1:0], vsync};
+    end
   end
   wire hsync_q = hsync_d[2];
   wire vsync_q = vsync_d[2];

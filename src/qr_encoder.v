@@ -137,14 +137,17 @@ module qr_encoder #(
           assign e[gi] = 8'h00;
         end
       end
-      assign grp[gj] = e[0] | e[1] | e[2] | e[3] | e[4] | e[5] | e[6] | e[7];
+      wire [7:0] p0 = e[0] | e[1];
+      wire [7:0] p1 = e[2] | e[3];
+      wire [7:0] p2 = e[4] | e[5];
+      wire [7:0] p3 = e[6] | e[7];
+      assign grp[gj] = (p0 | p1) | (p2 | p3);
     end
   endgenerate
-  wire [7:0] rd_byte = (bidx[5:3] == 3'd0) ? grp[0]
-                     : (bidx[5:3] == 3'd1) ? grp[1]
-                     : (bidx[5:3] == 3'd2) ? grp[2]
-                     : (bidx[5:3] == 3'd3) ? grp[3]
-                     : grp[4];
+  wire [7:0] grp_lo  = bidx[3] ? grp[1] : grp[0];
+  wire [7:0] grp_hi  = bidx[3] ? grp[3] : grp[2];
+  wire [7:0] grp_mid = bidx[4] ? grp_hi : grp_lo;
+  wire [7:0] rd_byte = bidx[5] ? grp[4] : grp_mid;
 
   wire [7:0] len8    = {2'b00, len};
   wire [7:0] pad     = k[3] ^ len[0] ? 8'h11 : 8'hEC;
@@ -271,6 +274,9 @@ module qr_encoder #(
           text_open <= 1'b0;
           dirty     <= 1'b1;
         end
+        // walk_ph is only set while filling, so this write does not wait on state.
+        if (walk_ph && col6)             row_fill[6]  <= dark_q;
+        else if (walk_ph && (wr == brow)) row_fill[wc] <= dark_q;
 
         case (state)
           S_RS: begin
@@ -291,7 +297,6 @@ module qr_encoder #(
           end
           S_FILL: begin
             if (walk_ph && col6) begin
-              row_fill[6] <= dark_q;
               walk_ph    <= 1'b0;
               col6       <= 1'b0;
               state      <= S_IDLE;
@@ -299,7 +304,6 @@ module qr_encoder #(
               held_row   <= brow;
               need_fill  <= 1'b0;
             end else if (walk_ph) begin
-              if (wr == brow) row_fill[wc] <= dark_q;
               if (fill_take) fk <= fk + 10'd1;
 `ifdef SIM
               if (last_pos && ((fk + {9'd0, fill_take}) != 10'd567))

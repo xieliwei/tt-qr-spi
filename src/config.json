@@ -19,9 +19,10 @@
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
   "CLOCK_PERIOD": 39.722,
 
-  "//": "Hold slack margin - Increase them in case you are getting hold violations.",
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
-  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
+  "//": "Hold repair. On 0269e13 the ss setup miss was delay cells (26 ns on rst, 17 ns on bidx) while the worst hold was only +0.078 ns, on hsync. Margin 0 and a small buffer cap stop that chain.",
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0,
+  "PL_RESIZER_HOLD_MAX_BUFFER_PCT": 5,
 
   "//": "The 1x2 tile has no empty sites for the default 20% slew and cap buffers.",
   "PL_RESIZER_MAX_SLEW_MARGIN": 0,

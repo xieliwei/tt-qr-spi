@@ -78,9 +78,6 @@ module qr_encoder #(
   reg [7:0]  sh, msh;
   // Byte-mux select. A flop, so the 40-way text mux does not wait on k.
   reg [5:0]  bidx;
-  // Copies of bidx[0] and bidx[2] for the byte mux only. The counter's
-  // own bits pick up hold-delay cells on the way to the shifter.
-  reg        bsel0, bsel2;
   // Walk is two cycles. func_q and dark_q are captured the cycle before they
   // are used. walk_ph resets to 0, so those two have no reset pin.
   reg        walk_ph, col6;
@@ -135,7 +132,7 @@ module qr_encoder #(
       wire [7:0] e [0:7];
       for (gi = 0; gi < 8; gi = gi + 1) begin : g_e
         if ((8*gj + gi) < MAX_LEN) begin : g_hit
-          assign e[gi] = ({bsel2, bidx[1], bsel0} == gi[2:0]) ? chars[8*(MAX_LEN-1-(8*gj+gi)) +: 8] : 8'h00;
+          assign e[gi] = (bidx[2:0] == gi[2:0]) ? chars[8*(MAX_LEN-1-(8*gj+gi)) +: 8] : 8'h00;
         end else begin : g_pad
           assign e[gi] = 8'h00;
         end
@@ -251,8 +248,6 @@ module qr_encoder #(
       held_row   <= 5'd0;
       row_fill   <= 29'd0;
       bidx       <= 6'd0;
-      bsel0      <= 1'b0;
-      bsel2      <= 1'b0;
       walk_ph    <= 1'b0;
       col6       <= 1'b0;
       do_rs      <= 1'b0;
@@ -269,8 +264,6 @@ module qr_encoder #(
         held_valid <= 1'b0;
         dirty      <= 1'b0;
         bidx       <= 6'd0;
-        bsel0      <= 1'b0;
-        bsel2      <= 1'b0;
         walk_ph    <= 1'b0;
         col6       <= 1'b0;
         do_rs      <= 1'b0;
@@ -345,8 +338,6 @@ module qr_encoder #(
               rk      <= 10'd0;
               sh      <= 8'd0;
               bidx    <= 6'd0;
-              bsel0   <= 1'b0;
-              bsel2   <= 1'b0;
               walk_ph <= 1'b0;
             end else if (need_fill && ec_valid && !held_valid) begin
               state    <= S_FILL;
@@ -356,18 +347,12 @@ module qr_encoder #(
               fk       <= 10'd0;
               row_fill <= 29'd0;
               bidx     <= 6'd0;
-              bsel0    <= 1'b0;
-              bsel2    <= 1'b0;
               walk_ph  <= 1'b0;
               col6     <= 1'b0;
             end
           end
         endcase
-        if (load_msh) begin
-          bidx  <= bidx + 6'd1;
-          bsel0 <= ~bidx[0];
-          bsel2 <= bidx[2] ^ &bidx[1:0];
-        end
+        if (load_msh) bidx <= bidx + 6'd1;
         do_rs    <= (state == S_RS) && (phase == 4'd7);
         ec_pulse <= arm_clear || ((state == S_RS) && (phase == 4'd7)) || arm_rot;
 

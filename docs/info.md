@@ -68,9 +68,10 @@ path is `enc.bidx` into `enc.msh`, and each has 6 delay cells (16.9 ns on the
 worst). The gate-level test saw X again. Two extra flops in `1390646` missed
 clock-tree legalization by 4 cells.
 
-This netlist keeps a separate SPI reset flop, clocked from the pin so the
-reset cycle matches the gate-level test that passed, and copies `bidx[0]` and
-`bidx[2]` for the byte mux only. Slack for this netlist is not measured yet.
+Copying `bidx[0]` and `bidx[2]` (`9d95b26`) missed clock-tree legalization
+by 4 cells and was reverted. This netlist keeps one SPI reset flop, clocked
+from the pin so it is not merged into `rst_s` and the reset cycle matches the
+gate-level test that passed. Slack for this netlist is not measured yet.
 One voice. The clock stays 25.175 MHz.
 
 Pin map: `ui[0]` CS_n, `ui[1]` SCK, `ui[2]` MOSI; `uo[7:0]` TinyVGA (HSYNC, RGB, VSYNC); `uio[7]` audio out.

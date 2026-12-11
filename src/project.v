@@ -35,7 +35,8 @@ module tt_um_qr_spi(
   always @(posedge clk) begin
     rst_s   <= rst_n;
     rst_q   <= rst_s;
-    rst_spi <= rst_n;
+    // Samples rst_s, not the pin, so it is a different flop from rst_s.
+    rst_spi <= rst_s;
   end
 
   wire hsync, vsync, video_active;

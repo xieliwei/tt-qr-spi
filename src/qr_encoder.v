@@ -128,38 +128,15 @@ module qr_encoder #(
   // Next message byte, loaded on the clock before its first bit is used.
   wire load_msh = take && ((k == 10'd11) || (in_msg && (kk[2:0] == 3'd7) && ((k + 10'd1) < end_chars)));
 
-  // Six muxes deep, selected by bidx. Slots 40..63 are 0 and fold away.
-  // The old loop was a priority chain on the same cycle as the state bit.
-  wire [7:0] m0 [0:63];
-  wire [7:0] m1 [0:31];
-  wire [7:0] m2 [0:15];
-  wire [7:0] m3 [0:7];
-  wire [7:0] m4 [0:3];
-  wire [7:0] m5 [0:1];
-  wire [7:0] rd_byte = bidx[5] ? m5[1] : m5[0];
-  generate
-    for (gi = 0; gi < 40; gi = gi + 1) begin : g_src
-      assign m0[gi] = chars[8*(MAX_LEN-1-gi) +: 8];
-    end
-    for (gi = 40; gi < 64; gi = gi + 1) begin : g_pad
-      assign m0[gi] = 8'h00;
-    end
-    for (gi = 0; gi < 32; gi = gi + 1) begin : g_m1
-      assign m1[gi] = bidx[0] ? m0[2*gi+1] : m0[2*gi];
-    end
-    for (gi = 0; gi < 16; gi = gi + 1) begin : g_m2
-      assign m2[gi] = bidx[1] ? m1[2*gi+1] : m1[2*gi];
-    end
-    for (gi = 0; gi < 8; gi = gi + 1) begin : g_m3
-      assign m3[gi] = bidx[2] ? m2[2*gi+1] : m2[2*gi];
-    end
-    for (gi = 0; gi < 4; gi = gi + 1) begin : g_m4
-      assign m4[gi] = bidx[3] ? m3[2*gi+1] : m3[2*gi];
-    end
-    for (gi = 0; gi < 2; gi = gi + 1) begin : g_m5
-      assign m5[gi] = bidx[4] ? m4[2*gi+1] : m4[2*gi];
-    end
-  endgenerate
+  // Same select loop as the netlist that placed, but bidx is a flop.
+  // A wide mux tree missed detailed placement by 22 cells.
+  reg [7:0] rd_byte;
+  integer   ii;
+  always @* begin
+    rd_byte = 8'h00;
+    for (ii = 0; ii < MAX_LEN; ii = ii + 1)
+      if (bidx == ii[5:0]) rd_byte = chars[8*(MAX_LEN-1-ii) +: 8];
+  end
 
   wire [7:0] len8    = {2'b00, len};
   wire [7:0] pad     = k[3] ^ len[0] ? 8'h11 : 8'hEC;
